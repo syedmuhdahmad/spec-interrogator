@@ -76,6 +76,7 @@ export async function runPipeline(
     emit,
     signal,
     now,
+    maxOutputRetries: deps.limits.maxOutputRetries,
     // A single slow call is cut off in time for the Reporter to still build the files.
     callTimeoutMs: () => deps.limits.runHardStopMs - deps.limits.finishReserveMs - (now() - startedAt),
   };

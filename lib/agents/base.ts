@@ -14,6 +14,8 @@ export interface AgentContext {
   emit: Emit;
   signal: AbortSignal;
   now: () => number;
+  /** Extra calls a step may make after a reply that could not be used (`LIMITS.maxOutputRetries`). */
+  maxOutputRetries: number;
   /** Longest a single model call may take right now, so one slow call cannot eat the whole run. */
   callTimeoutMs?: () => number;
 }
@@ -32,9 +34,9 @@ interface AgentCall<T> {
 
 /**
  * Runs one model call for an agent: reports start/finish on the timeline,
- * meters tokens, and gives the model one chance to correct output that does
- * not parse. Every LLM agent goes through here, so these rules live in one
- * place.
+ * meters tokens, and lets the model correct output that does not parse, at
+ * most `context.maxOutputRetries` times (once by default). Every LLM agent
+ * goes through here, so these rules live in one place.
  */
 async function callAgent<T>(context: AgentContext, call: AgentCall<T>): Promise<T> {
   const spec = agentSpec(call.agent);
@@ -48,9 +50,11 @@ async function callAgent<T>(context: AgentContext, call: AgentCall<T>): Promise<
 
   const messages: LlmMessage[] = [{ role: "user", content: call.user }];
   let lastProblem = "no reply";
+  // The first call always happens; the cap only counts the calls after it.
+  const maxAttempts = 1 + Math.max(0, Math.floor(context.maxOutputRetries) || 0);
 
   try {
-    for (let attempt = 1; attempt <= 2; attempt += 1) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       // Checked before every call: a cancelled or over-budget run must not spend more.
       context.signal.throwIfAborted();
       context.usage.assertWithinBudget();
@@ -77,7 +81,7 @@ async function callAgent<T>(context: AgentContext, call: AgentCall<T>): Promise<
           ms: context.now() - started,
           tokensIn,
           tokensOut,
-          message: attempt > 1 ? `${summary} Needed one retry: ${shortReason(lastProblem)}` : summary,
+          message: attempt > 1 ? `${summary} Needed ${retryCount(attempt - 1)}: ${shortReason(lastProblem)}` : summary,
         });
         return value;
       } catch (error) {
@@ -107,13 +111,18 @@ async function callAgent<T>(context: AgentContext, call: AgentCall<T>): Promise<
       tokensOut,
       message:
         error instanceof AgentOutputError
-          ? `Output could not be used after one retry: ${shortReason(lastProblem)}`
+          ? `Output could not be used${maxAttempts > 1 ? ` after ${retryCount(maxAttempts - 1)}` : ""}: ${shortReason(lastProblem)}`
           : error instanceof UserFacingError
             ? error.message
             : "The model call failed.",
     });
     throw error;
   }
+}
+
+/** "one retry" for the default cap, and a true count if `LIMITS.maxOutputRetries` is ever raised. */
+function retryCount(retries: number): string {
+  return retries === 1 ? "one retry" : `${retries} retries`;
 }
 
 /**

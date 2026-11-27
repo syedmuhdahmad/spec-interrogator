@@ -23,6 +23,8 @@ export interface Limits {
   maxReviseRounds: number;
   /** GitHub searches the History Scout may run. */
   maxHistorySearches: number;
+  /** Extra calls one agent step may make after a reply that could not be used. 0 means no retry. */
+  maxOutputRetries: number;
   /** Soft deadline: optional steps are skipped once this little time is left. */
   runDeadlineMs: number;
   /** Time an optional step needs to be worth starting. */
@@ -41,6 +43,7 @@ export const LIMITS: Limits = {
   maxFixRounds: 2,
   maxReviseRounds: 1,
   maxHistorySearches: 2,
+  maxOutputRetries: 1,
   runDeadlineMs: 250_000,
   optionalStepReserveMs: 70_000,
   runHardStopMs: 285_000,

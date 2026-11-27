@@ -35,13 +35,32 @@ const fakeGitHub: GitHubClient = {
 
 const prices = { main: { inPerM: 3, outPerM: 15 }, fast: { inPerM: 1, outPerM: 5 } };
 
-function deps(llm: LlmClient, limits: Partial<Limits> = {}): PipelineDeps {
-  return { llm, github: fakeGitHub, models: { main: "main-model", fast: "fast-model" }, prices, limits: { ...LIMITS, ...limits } };
+/** The same made-up repository, keeping a record of every search it is asked to run. */
+function recordingGitHub(): { client: GitHubClient; searched: string[] } {
+  const searched: string[] = [];
+  const client: GitHubClient = {
+    fetchIssue: (locator) => fakeGitHub.fetchIssue(locator),
+    async searchClosedIssues(repo, terms) {
+      searched.push(terms);
+      return fakeGitHub.searchClosedIssues(repo, terms);
+    },
+  };
+  return { client, searched };
 }
 
-async function run(input: RunInput, llm: LlmClient, limits?: Partial<Limits>, signal = new AbortController().signal) {
+function deps(llm: LlmClient, limits: Partial<Limits> = {}, github: GitHubClient = fakeGitHub): PipelineDeps {
+  return { llm, github, models: { main: "main-model", fast: "fast-model" }, prices, limits: { ...LIMITS, ...limits } };
+}
+
+async function run(
+  input: RunInput,
+  llm: LlmClient,
+  limits?: Partial<Limits>,
+  signal = new AbortController().signal,
+  github: GitHubClient = fakeGitHub,
+) {
   const events: RunEvent[] = [];
-  await runPipeline(input, deps(llm, limits), (event) => events.push(event), signal);
+  await runPipeline(input, deps(llm, limits, github), (event) => events.push(event), signal);
   const artifacts: Partial<Artifacts> = {};
   for (const event of events) if (event.type === "artifact") Object.assign(artifacts, { [event.key]: event.data });
   return { events, artifacts, last: events.at(-1) };
@@ -516,12 +535,45 @@ describe("runPipeline", () => {
     const llm = new ScriptedLlm((request) => (request.agent === "ambiguity" ? "I'd rather not answer in JSON." : undefined));
     const { artifacts, last, events } = await run(STORY, llm);
 
-    expect(llm.count("ambiguity")).toBe(2);
+    // The cap is LIMITS.maxOutputRetries: the first call plus that many retries, and not one call more.
+    expect(LIMITS.maxOutputRetries).toBe(1);
+    expect(llm.count("ambiguity")).toBe(1 + LIMITS.maxOutputRetries);
     expect(llm.calls.filter((call) => call.agent === "ambiguity")[1].messages).toHaveLength(3);
     expect(artifacts.ambiguities).toEqual([]);
     const failure = events.find((event) => event.type === "agent" && event.agent === "ambiguity" && event.status === "error");
     expect((failure as { message: string }).message).toBe("Output could not be used after one retry: the reply was not valid JSON.");
     expect(last).toMatchObject({ type: "run_done", partial: true });
+  });
+
+  it("never calls an agent more often than maxOutputRetries allows when its replies are never usable", async () => {
+    const neverJson = () => new ScriptedLlm((request) => (request.agent === "ambiguity" ? "I'd rather not answer in JSON." : undefined));
+    const failureMessage = (events: RunEvent[]) =>
+      (events.find((event) => event.type === "agent" && event.agent === "ambiguity" && event.status === "error") as { message: string }).message;
+
+    // No retry at all: one call, and the timeline does not claim a retry that never happened.
+    const none = neverJson();
+    const withoutRetry = await run(STORY, none, { maxOutputRetries: 0 });
+    expect(none.count("ambiguity")).toBe(1);
+    expect(failureMessage(withoutRetry.events)).toBe("Output could not be used: the reply was not valid JSON.");
+    expect(withoutRetry.artifacts.ambiguities).toEqual([]);
+    expect(withoutRetry.last).toMatchObject({ type: "run_done", partial: true });
+
+    // A different cap is followed exactly, and the timeline gives the true count.
+    const three = neverJson();
+    const withThree = await run(STORY, three, { maxOutputRetries: 3 });
+    expect(three.count("ambiguity")).toBe(4);
+    // Each retry is sent the whole exchange so far: the first ask, then a reply and a correction per failed attempt.
+    expect(three.calls.filter((call) => call.agent === "ambiguity").map((call) => call.messages.length)).toEqual([1, 3, 5, 7]);
+    expect(failureMessage(withThree.events)).toBe("Output could not be used after 3 retries: the reply was not valid JSON.");
+    expect(withThree.last).toMatchObject({ type: "run_done", partial: true });
+  });
+
+  it("stops a required step after one call when maxOutputRetries is 0", async () => {
+    const llm = new ScriptedLlm((request) => (request.agent === "analyst" ? '{"criteria": []}' : undefined));
+    const { last } = await run(STORY, llm, { maxOutputRetries: 0 });
+    expect(llm.count("analyst")).toBe(1);
+    expect(last).toMatchObject({ type: "run_error" });
+    expect(llm.count("designer")).toBe(0);
   });
 
   it("says on the timeline why the first reply was rejected when the one retry succeeds", async () => {
@@ -665,6 +717,57 @@ describe("runPipeline", () => {
     expect(artifacts.story).toMatchObject({ source: "github", repo: "acme/shop" });
     expect(artifacts.history?.matches.map((issue) => issue.number)).toEqual([3]);
     expect(artifacts.history?.lessons).toEqual([{ lesson: "Test names containing commas.", issues: [3] }]);
+  });
+
+  // More searches than any cap allows, all distinct and all made up.
+  const manyQueries = JSON.stringify({
+    queries: ["export csv commas", "export csv encoding", "orders currency column", "export large timeout", "csv header missing", "export empty file"],
+  });
+  const ISSUE: RunInput = { kind: "github", url: "https://github.com/acme/shop/issues/7" };
+  const searchEvents = (events: RunEvent[]) => ofType(events, "tool").filter((event) => event.tool === "search_github_issues");
+
+  it("never runs more GitHub searches than maxHistorySearches, however often the History Scout asks for more", async () => {
+    // Every reply from the History Scout's model asks for six more searches, even when it is asked for lessons.
+    const llm = new ScriptedLlm((request) => (request.agent === "history" ? manyQueries : undefined));
+    const github = recordingGitHub();
+    const { events, artifacts, last } = await run(ISSUE, llm, undefined, undefined, github.client);
+
+    expect(github.searched).toEqual(["export csv commas", "export csv encoding"].slice(0, LIMITS.maxHistorySearches));
+    expect(github.searched).toHaveLength(LIMITS.maxHistorySearches);
+    expect(searchEvents(events)).toHaveLength(LIMITS.maxHistorySearches);
+
+    // One call to choose the searches, then the lessons call and its retries. Asking again buys no search.
+    expect(llm.count("history")).toBe(1 + 1 + LIMITS.maxOutputRetries);
+    expect(artifacts.history).toBeUndefined();
+
+    // The run still finishes with a suite, and says the History Scout was left out.
+    expect(last).toMatchObject({ type: "run_done", partial: true });
+    expect((last as { note?: string }).note).toMatch(/History Scout failed and was left out/);
+    expect(artifacts.validation?.ok).toBe(true);
+    expect(artifacts.exports).toHaveLength(4);
+  });
+
+  it("runs one search when maxHistorySearches is 1, and none when it is 0", async () => {
+    const lessons = JSON.stringify({ summary: "Past CSV bugs were about escaping.", lessons: [{ lesson: "Test names containing commas.", issues: [3] }] });
+    const scripted = () =>
+      new ScriptedLlm((request, callNumber) => (request.agent === "history" ? (callNumber === 1 ? manyQueries : lessons) : undefined));
+
+    const one = scripted();
+    const single = recordingGitHub();
+    const limited = await run(ISSUE, one, { maxHistorySearches: 1 }, undefined, single.client);
+    expect(single.searched).toEqual(["export csv commas"]);
+    expect(searchEvents(limited.events)).toHaveLength(1);
+    expect(limited.artifacts.history?.queries).toEqual(["export csv commas"]);
+    expect(limited.artifacts.history?.lessons).toEqual([{ lesson: "Test names containing commas.", issues: [3] }]);
+    expect(limited.last).toMatchObject({ type: "run_done" });
+
+    const zero = scripted();
+    const unused = recordingGitHub();
+    const off = await run(ISSUE, zero, { maxHistorySearches: 0 }, undefined, unused.client);
+    expect(unused.searched).toEqual([]);
+    expect(zero.count("history")).toBe(0);
+    expect(off.artifacts.history).toBeUndefined();
+    expect(off.last).toMatchObject({ type: "run_done" });
   });
 
   it("refuses a link that is not a GitHub issue without making any request", async () => {
