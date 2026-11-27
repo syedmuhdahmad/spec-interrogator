@@ -12,12 +12,12 @@ Every agent working on this repository reads this file first and updates it befo
 
 ## Where things stand
 
-Last updated: Fri 27 Nov 2026, 14:55 PKT.
+Last updated: Fri 27 Nov 2026, 16:00 PKT.
 
 - **Deadline:** submissions close Mon 30 Nov 2026 at 2:00 PM PKT. Aim to submit by 10:00 AM. The app must stay live until winners are announced in mid-December.
 - **Live:** https://spec-interrogator.vercel.app, deployed from `main` by Vercel (project `spec-interrogator`). Every push to `main` redeploys. A changed environment variable needs a redeploy to take effect.
 - **Repo:** `syedmuhdahmad/spec-interrogator`, public. CI (GitHub Actions) runs the secret scan, lint, type-check, tests and build on every push.
-- **Phase 1 (Foundation) is done.** The whole pipeline works on the live site with the real models. 134 tests pass.
+- **Phase 1 (Foundation) is done.** The whole pipeline works on the live site with the real models. 138 tests pass.
 - **Phase 2 (Live tuning) is under way.** Only one of the four samples (CASE 01, wallet top-up) has been run live, most recently on the 27 Nov midday code. The other three have never been run against the real models.
 - **That CASE 01 run showed four more weaknesses, now fixed in code and prompts** (commits "Carry Background steps into the exports and name what the Validator rejected" and "Show the Skeptic the open questions and keep placeholders narrow"). The two prompt changes are unconfirmed until the next live run.
 - **The six weaknesses from the second real run are fixed, and a third real run on the same story confirmed most of it.** Four held fully (no invented outcomes, the `@needs-clarification` tag in the right place, Examples in the exports, the Analyst keeps the actor). Two held mostly: 2 of 8 questions still join two decisions with "and" (it was 5 of 8 with three each), and one Risk Ranker reason still cites a loosely related question. The Skeptic did not object to placeholders. This is one story only; the samples have not been checked.
@@ -68,7 +68,8 @@ CASE 01 again on the 27 Nov midday code, with both loops firing (one Validator f
 - **The Skeptic is given the open questions too.** In a live run it called a placeholder scenario for an open question ("how fast is fast") an invented rule, and the revision dropped it, leaving that question with no test.
 - **A placeholder covers the undecided part only, and a Then step must be observable.** The Test Designer is told both. A live run had scenarios whose Then steps were all placeholders, and one Then step that named an internal mechanism.
 - **Background steps live in `ScenarioInfo.background`, not in `steps`.** The coverage check and the step count see only a scenario's own steps; the Jira CSV and the Playwright stubs print the Background before them.
-- **The Validator's timeline line names the first two scenario problems** (at most 320 characters). A bare count told neither a judge nor a developer what was sent back.
+- **The Validator's timeline line names the first two scenario problems** (at most 320 characters). A bare count told neither a judge nor a developer what was sent back. Checked in a browser with the mock model: it wraps cleanly on the timeline.
+- **The one retry on unusable output is `LIMITS.maxOutputRetries`**, carried to the agents on `AgentContext`. It was a literal in `lib/agents/base.ts`. Zero means no retry.
 - **A tag line that follows a step is not rejected by the Validator.** A model that leaves no blank line between scenarios would trip that check on every scenario. Code owning the tag fixes the case that was seen.
 
 ## Lessons learned
@@ -95,7 +96,7 @@ CASE 01 again on the 27 Nov midday code, with both loops firing (one Validator f
 1. **Budget drain.** Rate limits live in each server instance's memory, so they slow abuse down and do not enforce a daily cap. See issue #17.
 2. **No replay fallback yet.** See issue #13.
 3. **Cancellation on Vercel is untested.** `vercel.json` sets `supportsCancellation` for the run route as Vercel's docs describe, but nobody has confirmed on the live site that pressing Stop ends the model calls.
-4. **Three samples are untested live.** The GitHub sample (`microsoft/playwright` issue 30976) was picked from a search listing and has never been fetched by the app.
+4. **Three samples are untested live.** The GitHub sample (`microsoft/playwright` issue 30976) was checked against the public API on 27 Nov: it exists, is an issue and not a pull request, is closed, and has a body of about 1,600 characters and 2 comments. The app itself has still never fetched it.
 5. **No loop appears when the first draft passes.** That is correct, but judges then do not see the Validator send work back. Consider whether a sample should reliably show one. The owner has not decided.
 6. **Many placeholder steps on a vague story.** On CASE 01, 8 of 9 scenarios held a `<TBD: ...>` step and three had nothing else in their Then steps. The Test Designer prompt was narrowed for this; the effect is unconfirmed. Watch both ways: too many placeholders, or the suite going back to asserting undecided things.
 7. **"Addressed in the revision" is not verified.** The chip and the test plan heading appear when a revised suite passes the parser and the coverage check. Nothing checks that the Skeptic's objections were really fixed. In the third real run all four notes were in fact fixed (checked by hand). The notes can name scenarios that the revision renamed.
@@ -103,7 +104,7 @@ CASE 01 again on the 27 Nov midday code, with both loops firing (one Validator f
 9. **Jira import is untested.** The Examples table header is written as an ordinary row, and nobody has imported the CSV into Jira.
 10. **A question can have no test.** The Analyst now keeps to the requirement's own list of criteria, so a task line that is not an acceptance criterion may get a client question and no scenario. Seen once from this cause; do not change the Analyst prompt unless a sample shows it too. (A second case on CASE 01 had another cause, the Skeptic, and is fixed.)
 11. **The limit of eight questions can crowd one out.** Splitting bundled questions used the slots, and a question about an expected value that the earlier run asked was missing; the suite then asserted that value without a placeholder.
-12. **The longer Validator line has not been seen in a browser.** It can now be up to 320 characters on the timeline and in the Log tab. It is plain wrapping text, so it should be fine, but nobody has looked.
+12. **Two caps are still literals outside `LIMITS`.** The History Scout's reply schema (`lib/core/schemas.ts`) cuts the query list to 2 before `maxHistorySearches` is applied, so raising that limit above 2 does nothing. `lib/llm/litellm.ts` sets the SDK's own `maxRetries: 1` for 429 and 5xx answers, with no test.
 13. **A placeholder inside a Background step tags nothing.** `lib/tools/clarification.ts` looks at each scenario's own block, on purpose. Such a step now shows in both exports with no `@needs-clarification` label.
 14. **What the Validator rejected on CASE 01 is unknown.** The run predates the named line; it said only "3 scenario problem(s)". The next run that loops will say.
 
@@ -129,6 +130,9 @@ In order. Each has a GitHub issue under its milestone.
 - Fixed three export defects it showed, with tests (102 to 109): Playwright stubs lost the `@needs-clarification` tag, file names could end in a hyphen, and the test plan did not name the edge cases with no scenario.
 - The owner then ran CASE 01 on that code and pasted the Log tab and all four files. Both loops fired. It confirmed the three export fixes live and showed four more weaknesses, fixed with tests (109 to 134): Background steps were missing from the Jira CSV and the stubs, the Validator's line was only a count, the Skeptic had a placeholder scenario dropped, and placeholders were over-used.
 - The owner said "not now" to adding server log lines for the Stop check, so that check is parked.
+- Those fixes were audited, pushed and deployed. The audit noticed that the session seemed to be in auto mode and not Accept Edits; the owner was told and asked to check the mode picker.
+- Then, at no model cost: moved the retry cap into `LIMITS` and added tests that prove it and the history search cap (134 to 138), confirmed the GitHub sample issue exists, and looked at the new Validator line in a browser with the mock model.
+- To run the app locally in a browser pane, a temporary `.claude/launch.json` that sets `MOCK_LLM=1` on the command line works; check `/api/status` says `mock` before starting a run, and delete the file afterwards.
 - Still open: CASE 02, CASE 03 and the GitHub sample are unrun, and the loop decision has not been put to the owner.
 
 ### Fri 27 Nov 2026 (Claude Code on the owner's machine, midday)
