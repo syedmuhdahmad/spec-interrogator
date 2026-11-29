@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { joinWithin, shortenAtWord } from "@/lib/core/text";
 import type { Criterion, EdgeCase, StepIssue, ValidationReport } from "@/lib/core/types";
 import { checkCoverage, describeValidation } from "@/lib/tools/coverage";
 import { buildExports, buildJiraCsv, buildPlaywrightSpec, buildTestPlan, commentSafe, csvCell, type ReportInput } from "@/lib/tools/exporters";
@@ -456,6 +457,47 @@ describe("describeValidation", () => {
     expect(crowded.length).toBeLessThanOrEqual(320);
     expect(crowded.startsWith("uncovered: AC-1, AC-2, AC-3")).toBe(true);
     expect(crowded.endsWith("…")).toBe(true);
+  });
+});
+
+describe("one-line text helpers", () => {
+  it("cuts between two words, within the limit, and leaves no punctuation hanging before the ellipsis", () => {
+    const text = "The balance is checked once, and never again after a refund.";
+    expect(shortenAtWord(text, text.length)).toBe(text);
+    // The limit falls inside "never": the cut goes back to the word before it.
+    expect(shortenAtWord(text, 36)).toBe("The balance is checked once, and…");
+    // The limit falls just after "once,": the comma is dropped.
+    expect(shortenAtWord(text, 29)).toBe("The balance is checked once…");
+    for (let max = 5; max < text.length; max++) {
+      const cut = shortenAtWord(text, max);
+      expect(cut.length).toBeLessThanOrEqual(max);
+      expect(text.startsWith(`${cut.slice(0, -1)} `) || text.startsWith(`${cut.slice(0, -1)}, `)).toBe(true);
+    }
+  });
+
+  it("cuts one unbroken word where the limit falls, without splitting a surrogate pair", () => {
+    expect(shortenAtWord("a".repeat(50), 10)).toBe(`${"a".repeat(9)}…`);
+    const cut = shortenAtWord(`${"a".repeat(8)}\u{1F600}${"a".repeat(20)}`, 10);
+    expect(cut).toBe(`${"a".repeat(8)}…`);
+  });
+
+  it("joins sentences on one line and keeps them whole when they fit exactly", () => {
+    const first = "Nothing checks the balance.";
+    const second = "The refund has no scenario.";
+    const joined = `${first} ${second}`;
+    expect(joinWithin([`  ${first}\n`, "", "The refund\t has no\n scenario."], joined.length)).toBe(joined);
+    expect(joinWithin([], 240)).toBe("");
+  });
+
+  it("keeps whole sentences from the start and counts the rest when they do not all fit", () => {
+    const first = "Nothing checks the balance.";
+    const second = "The refund has no scenario.";
+    const third = "The receipt is never compared with the amount that was charged.";
+    const all = `${first} ${second} ${third}`;
+    expect(joinWithin([first, second, third], all.length - 1)).toBe(`${first} ${second} (and 1 more)`);
+    expect(joinWithin([first, second, third], `${first} (and 2 more)`.length)).toBe(`${first} (and 2 more)`);
+    // Not even the first one fits beside the count: it is cut between words.
+    expect(joinWithin([first, second, third], `${first} (and 2 more)`.length - 1)).toBe("Nothing checks the… (and 2 more)");
   });
 });
 

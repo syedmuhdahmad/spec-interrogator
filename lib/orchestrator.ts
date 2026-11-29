@@ -10,6 +10,7 @@ import type { ModelTier } from "@/lib/agents/registry";
 import { runSkeptic } from "@/lib/agents/skeptic";
 import type { Limits, ModelPrice } from "@/lib/config";
 import { AgentOutputError, UserFacingError, toUserMessage } from "@/lib/core/errors";
+import { joinWithin } from "@/lib/core/text";
 import type {
   AgentId,
   Ambiguity,
@@ -43,6 +44,9 @@ export interface PipelineDeps {
   now?: () => number;
   runId?: string;
 }
+
+/** The timeline shows the Skeptic's reason for a revision whole, so it is kept to a line or two. */
+const MAX_LOOP_REASON = 240;
 
 interface Draft {
   feature: string;
@@ -202,7 +206,7 @@ export async function runPipeline(
           to: "designer",
           round: 1,
           max: deps.limits.maxReviseRounds,
-          reason: major.map((issue) => issue.problem).join(" ").slice(0, 240),
+          reason: joinWithin(major.map((issue) => issue.problem), MAX_LOOP_REASON),
         });
         try {
           const revised = await fixUntilValid(validate(await design({ kind: "revise", previous: draft.feature, issues: review.issues })));

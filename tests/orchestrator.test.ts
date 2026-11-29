@@ -495,7 +495,7 @@ describe("runPipeline", () => {
     const keepScenario = "A scenario that holds a placeholder for an open question is kept too: do not drop it.";
     expect(designerCalls[0].messages[0].content).not.toContain(keepScenario);
     expect(designerCalls[1].messages[0].content).toContain(
-      `Keep every <TBD: ...> placeholder: do not replace one with a guessed value. ${keepScenario} Send the complete revised file.`,
+      `Keep every <TBD: ...> placeholder: do not replace one with a guessed value. ${keepScenario}\n\n`,
     );
     expect(designerCalls[1].messages[0].content).toContain(timingQuestion);
 
@@ -503,6 +503,165 @@ describe("runPipeline", () => {
     expect(artifacts.review).toMatchObject({ verdict: "revise", addressed: true });
     expect(artifacts.feature).toContain("Scenario: Confirmation is shown within the accepted time");
     expect(last).toMatchObject({ type: "run_done", partial: false });
+  });
+
+  /**
+   * One run that takes the Test Designer through all four kinds of ask: a first
+   * draft with a scenario that has no Then step (fix), a fixed file that still
+   * leaves AC-4 uncovered (extend), and the mock Skeptic's objection (revise).
+   */
+  const fourDesignerAsks = async () => {
+    const scenario = (tags: string, name: string, ...steps: string[]) => [`  ${tags}`, `  Scenario: ${name}`, ...steps.map((step) => `    ${step}`)].join("\n");
+    const topUp = scenario("@AC-1 @AC-2 @EC-1", "Successful top-up", "When the customer tops up 20.00", "Then the wallet balance increases by 20.00");
+    const declined = scenario("@AC-3 @EC-3", "Failed payment", "When the card is declined", "Then an error is shown");
+    const noThen = scenario("@AC-3 @EC-3", "Failed payment", "When the card is declined");
+    const largeAmount = scenario("@AC-4", "Large amount asks for extra verification", "When the customer tops up 5000.00", "Then extra verification is requested");
+    const file = (...scenarios: string[]) => "```gherkin\n" + ["Feature: Wallet top-up", ...scenarios].join("\n\n") + "\n```";
+    const replies = [file(topUp, noThen), file(topUp, declined), "```gherkin\n" + largeAmount + "\n```", file(topUp, declined, largeAmount)];
+
+    const llm = new ScriptedLlm((request, callNumber) => (request.agent === "designer" ? replies[callNumber - 1] : undefined));
+    const { events, last } = await run(STORY, llm);
+    expect(ofType(events, "loop").map((loop) => `${loop.from}->${loop.to}`)).toEqual(["validator->designer", "validator->designer", "skeptic->designer"]);
+    expect(last).toMatchObject({ type: "run_done", partial: false });
+
+    const calls = llm.calls.filter((call) => call.agent === "designer");
+    expect(calls).toHaveLength(4);
+    const [initial, fix, extend, revise] = calls.map((call) => ({ system: call.system, ask: call.messages[0].content }));
+    // Each call really is the kind of ask its name says.
+    expect(fix.ask).toContain("The automated checks rejected it:");
+    expect(extend.ask).toContain("Write ONLY the new scenarios");
+    expect(revise.ask).toContain("The reviewer raised these problems:");
+    return { initial, fix, extend, revise };
+  };
+
+  it("ends the fix, extend and revise asks with the reply format, and leaves the first ask as it was", async () => {
+    const { initial, fix, extend, revise } = await fourDesignerAsks();
+    const wholeFileOnly =
+      "Reply with the complete file in one ```gherkin code block and nothing else: no explanation, no list of changes, and the file once only.";
+    const newScenariosOnly =
+      "Reply with only the new scenarios in one ```gherkin code block and nothing else: no explanation, no list of changes, and each new scenario once only.";
+
+    // The format is the last thing the model reads, after the sentences about what to keep.
+    expect(fix.ask.endsWith(`Fix every item above and keep everything that was already correct.\n\n${wholeFileOnly}`)).toBe(true);
+    expect(revise.ask.endsWith(`A scenario that holds a placeholder for an open question is kept too: do not drop it.\n\n${wholeFileOnly}`)).toBe(true);
+    expect(revise.ask).toContain("Address each problem and keep all existing coverage and tags.");
+    expect(extend.ask.endsWith(`and do not reuse an existing scenario name.\n\n${newScenariosOnly}`)).toBe(true);
+    // An ask for new scenarios never asks for the whole file, and the other two never ask for a part of it.
+    expect(extend.ask).not.toContain(wholeFileOnly);
+    expect(fix.ask).not.toContain(newScenariosOnly);
+    expect(revise.ask).not.toContain(newScenariosOnly);
+
+    expect(initial.ask.endsWith("\n\nWrite the feature file.")).toBe(true);
+    expect(initial.ask).not.toContain("no list of changes");
+    expect(initial.ask).not.toContain("Your previous feature file:");
+    // The system prompt still gives the format on every round.
+    for (const system of [initial.system, fix.system, revise.system]) {
+      expect(system).toContain("Reply with the complete feature file in one ```gherkin code block and nothing else.");
+    }
+    expect(extend.system).toContain("Reply with only the new scenarios in one ```gherkin code block and nothing else.");
+  });
+
+  it("tells the Test Designer on every round to test an undecided point in one scenario and not to repeat its placeholder step", async () => {
+    const { initial, fix, extend, revise } = await fourDesignerAsks();
+    const rule =
+      "- Test an undecided point in one scenario. Do not repeat the same placeholder step in other scenarios: leave that step out of them, and tag a scenario only with the criteria and edge cases its remaining steps verify.";
+    for (const { system } of [initial, fix, extend, revise]) {
+      expect(system).toContain(rule);
+      // It sits with the other placeholder rules, and those stay.
+      expect(system.indexOf(rule)).toBeGreaterThan(system.indexOf("- A placeholder stands for the undecided part only."));
+      expect(system.indexOf(rule)).toBeLessThan(system.indexOf("- A Then step says what a tester can see or measure."));
+      expect(system).toContain("Code tags every scenario that contains a placeholder, so do not write @needs-clarification yourself.");
+    }
+  });
+
+  /** Runs a sound suite past a Skeptic that raises these problems, and returns the reason shown for sending it back. */
+  const skepticLoopReason = async (problems: { problem: string; severity: "major" | "minor" }[]): Promise<string> => {
+    const review = {
+      verdict: "revise",
+      issues: problems.map((item) => ({ scenario: "Failed payment", fix: "Add a scenario that checks it.", ...item })),
+      strengths: [],
+    };
+    const llm = new ScriptedLlm((request) => {
+      if (request.agent === "designer") return "```gherkin\n" + timedDraft + "\n```";
+      if (request.agent === "skeptic") return JSON.stringify(review);
+      return undefined;
+    });
+    const { events, last } = await run(STORY, llm);
+    expect(last).toMatchObject({ type: "run_done" });
+    const loops = ofType(events, "loop");
+    expect(loops.map((loop) => `${loop.from}->${loop.to}`)).toEqual(["skeptic->designer"]);
+    expect(loops[0].reason).not.toMatch(/[\r\n\t]|\s{2}/);
+    return loops[0].reason;
+  };
+  /** True when the reason stops at the end of a word of the problems it was built from, not inside one. */
+  const stopsBetweenWords = (reason: string, problems: string[]): boolean => {
+    const full = problems.map((problem) => problem.replace(/\s+/g, " ").trim()).join(" ");
+    const shown = reason.replace(/ \(and \d+ more\)$/, "");
+    if (!shown.endsWith("…")) return full === shown || full.startsWith(`${shown} `);
+    const stem = shown.slice(0, -1);
+    return stem.length > 0 && full.startsWith(stem) && /^[.,;:]*\s/.test(full.slice(stem.length));
+  };
+  const LOOP_REASON_LIMIT = 240;
+  const unchecked =
+    "The failed payment scenario only checks that an error is shown, so a declined card that still takes the money and leaves the wallet balance unchanged would pass every one of its steps.";
+  const unverified =
+    "The large amount scenario never says what the customer sees when extra verification is refused, so a top-up that is credited with no verification at all would pass.";
+
+  it("shows one short major problem whole as the reason for the Skeptic's loop, on one line", async () => {
+    const reason = await skepticLoopReason([
+      { problem: "Nothing checks the wallet\n  balance after a declined card.", severity: "major" },
+      { problem: "The scenario names could be shorter.", severity: "minor" },
+    ]);
+    // Line breaks in the model's text are collapsed, and a minor note is not a reason for a revision.
+    expect(reason).toBe("Nothing checks the wallet balance after a declined card.");
+  });
+
+  it("shows the first major problem whole and counts the other when two long ones do not fit", async () => {
+    expect(`${unchecked} ${unverified}`.length).toBeGreaterThan(LOOP_REASON_LIMIT);
+    const reason = await skepticLoopReason([
+      { problem: unchecked, severity: "major" },
+      { problem: unverified, severity: "major" },
+    ]);
+    expect(reason).toBe(`${unchecked} (and 1 more)`);
+    expect(reason.length).toBeLessThanOrEqual(LOOP_REASON_LIMIT);
+  });
+
+  it("cuts a single over-long major problem between two words and ends it with an ellipsis", async () => {
+    const overLong = `Nothing checks the wallet balance after a declined card, ${"and nothing checks the receipt or the bank statement either, ".repeat(3)}so a double charge would pass.`;
+    // Longer than the line, and short enough that the schema leaves it whole.
+    expect(overLong.length).toBeGreaterThan(LOOP_REASON_LIMIT);
+    expect(overLong.length).toBeLessThanOrEqual(300);
+
+    const reason = await skepticLoopReason([{ problem: overLong, severity: "major" }]);
+    expect(reason.endsWith("…")).toBe(true);
+    expect(reason).not.toContain("more)");
+    expect(reason.length).toBeLessThanOrEqual(LOOP_REASON_LIMIT);
+    // It is cut at the last word that fits, not earlier.
+    expect(reason.length).toBeGreaterThan(LOOP_REASON_LIMIT - 12);
+    expect(stopsBetweenWords(reason, [overLong])).toBe(true);
+  });
+
+  it("never ends the Skeptic's loop reason in the middle of a word, whatever the mix of problems", async () => {
+    const short = "Nothing checks the wallet balance after a declined card.";
+    const overLong = `The successful top-up scenario asserts only that a message appears, ${"and it never compares the balance before and after, ".repeat(3)}so a top-up that credits nothing would pass.`;
+    expect(overLong.length).toBeGreaterThan(LOOP_REASON_LIMIT);
+    expect(overLong.length).toBeLessThanOrEqual(300);
+
+    const mixes: { problems: string[]; ending: RegExp }[] = [
+      // Everything fits: shown whole.
+      { problems: [short, unverified], ending: /would pass\.$/ },
+      // Two fit and the third does not: both are kept whole and the third is counted.
+      { problems: [short, "The large amount scenario has no refusal case.", unchecked, unverified], ending: /refusal case\. \(and 2 more\)$/ },
+      // Not even the first fits: it is cut between words and the others are counted.
+      { problems: [overLong, short], ending: /\S… \(and 1 more\)$/ },
+      { problems: [overLong, unchecked, unverified], ending: /\S… \(and 2 more\)$/ },
+    ];
+    for (const { problems, ending } of mixes) {
+      const reason = await skepticLoopReason(problems.map((problem) => ({ problem, severity: "major" as const })));
+      expect(reason.length).toBeLessThanOrEqual(LOOP_REASON_LIMIT);
+      expect(reason).toMatch(ending);
+      expect(stopsBetweenWords(reason, problems)).toBe(true);
+    }
   });
 
   it("rejects a feature file that was cut off at the token limit and asks for a shorter one", async () => {

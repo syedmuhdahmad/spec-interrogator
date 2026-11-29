@@ -1,3 +1,4 @@
+import { oneLine, shorten } from "@/lib/core/text";
 import type { Criterion, EdgeCase, StepIssue, ValidationReport } from "@/lib/core/types";
 import type { ParsedFeature } from "./gherkin";
 
@@ -101,20 +102,6 @@ const MAX_NAME = 60;
 const NAMED_PROBLEMS = 2;
 /** A problem cut shorter than this says too little, so one problem fewer is named instead. */
 const MIN_PROBLEM = 24;
-
-/** Model-written names can hold line breaks and runs of spaces. The timeline line must stay one line. */
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
-
-/** Cuts text to at most `max` characters, the last of them "…". Never leaves half of a surrogate pair. */
-function shorten(text: string, max: number): string {
-  if (text.length <= max) return text;
-  let kept = text.slice(0, Math.max(0, max - 1));
-  const last = kept.charCodeAt(kept.length - 1);
-  if (last >= 0xd800 && last <= 0xdbff) kept = kept.slice(0, -1);
-  return `${kept.trimEnd()}…`;
-}
 
 function scenarioLabel(name: string): string {
   const tidy = oneLine(name);

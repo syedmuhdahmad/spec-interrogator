@@ -6,6 +6,18 @@ import { formatEdgeCases } from "./edgecases";
 
 const REPLY_FORMAT = "Reply with the complete feature file in one ```gherkin code block and nothing else.";
 
+/**
+ * The last sentence of every ask after the first draft. On those rounds the
+ * model has a file and a list of faults in front of it and tends to explain
+ * what it changed, or to write the file twice. Everything outside the code
+ * block is thrown away, but it is paid for and brings the reply closer to the
+ * token cap, so the format is repeated as the last thing the model reads.
+ */
+const WHOLE_FILE_ONLY =
+  "Reply with the complete file in one ```gherkin code block and nothing else: no explanation, no list of changes, and the file once only.";
+const NEW_SCENARIOS_ONLY =
+  "Reply with only the new scenarios in one ```gherkin code block and nothing else: no explanation, no list of changes, and each new scenario once only.";
+
 const SYSTEM = systemPrompt(
   "Test Designer",
   `Write a Gherkin feature file that tests the requirement. Automated checks will parse your file and verify coverage, and a reviewer will then attack it, so follow the rules exactly.
@@ -24,6 +36,7 @@ Rules:
 - An edge case whose expected result is "Not specified: needs a decision" gets a Then step with a <TBD: ...> placeholder.
 - A criterion that is vague or about quality ("fast", "secure") still needs its own scenario: write it with <TBD: ...> placeholders rather than leaving it out.
 - A placeholder stands for the undecided part only. Where the requirement states part of an outcome, assert that part plainly and use a placeholder for the rest. Do not write a scenario whose Then steps are all placeholders unless nothing about its outcome is stated.
+- Test an undecided point in one scenario. Do not repeat the same placeholder step in other scenarios: leave that step out of them, and tag a scenario only with the criteria and edge cases its remaining steps verify.
 - A Then step says what a tester can see or measure. Never write how the system is built (a lock, a key, an internal mechanism) as a Then step.
 - Do not add priority tags: another agent assigns priorities.
 - Plain, concrete steps in business language. No UI selectors.`,
@@ -86,19 +99,22 @@ function taskText(task: DesignTask, criteria: Criterion[]): string {
       previous,
       `The file is valid, but the automated coverage check found gaps:\n${fixInstructions(task.report, criteria)}`,
       "Write ONLY the new scenarios that close these gaps: each one a tag line followed by its Scenario. They will be appended to the file as it is. Do not repeat the Feature line, the Background or any existing scenario, and do not reuse an existing scenario name.",
+      NEW_SCENARIOS_ONLY,
     ].join("\n\n");
   }
   if (task.kind === "fix") {
     return [
       previous,
       `The automated checks rejected it:\n${fixInstructions(task.report, criteria)}`,
-      "Fix every item above and keep everything that was already correct. Send the complete corrected file.",
+      "Fix every item above and keep everything that was already correct.",
+      WHOLE_FILE_ONLY,
     ].join("\n\n");
   }
   return [
     previous,
     `The reviewer raised these problems:\n${task.issues.map((issue) => `- [${issue.severity}] "${issue.scenario}": ${issue.problem} Fix: ${issue.fix}`).join("\n")}`,
-    "Address each problem and keep all existing coverage and tags. Keep every <TBD: ...> placeholder: do not replace one with a guessed value. A scenario that holds a placeholder for an open question is kept too: do not drop it. Send the complete revised file.",
+    "Address each problem and keep all existing coverage and tags. Keep every <TBD: ...> placeholder: do not replace one with a guessed value. A scenario that holds a placeholder for an open question is kept too: do not drop it.",
+    WHOLE_FILE_ONLY,
   ].join("\n\n");
 }
 
