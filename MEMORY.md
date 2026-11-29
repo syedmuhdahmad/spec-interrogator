@@ -12,14 +12,14 @@ Every agent working on this repository reads this file first and updates it befo
 
 ## Where things stand
 
-Last updated: Sun 29 Nov 2026, 20:35 PKT.
+Last updated: Sun 29 Nov 2026, 21:00 PKT.
 
 - **Deadline:** submissions close Mon 30 Nov 2026 at 2:00 PM PKT. Aim to submit by 10:00 AM. The app must stay live until winners are announced in mid-December.
 - **Live:** https://spec-interrogator.vercel.app, deployed from `main` by Vercel (project `spec-interrogator`). Every push to `main` redeploys. A changed environment variable needs a redeploy to take effect.
 - **Repo:** `syedmuhdahmad/spec-interrogator`, public. CI (GitHub Actions) runs the secret scan, lint, type-check, tests and build on every push.
 - **Phase 1 (Foundation) is done.** The whole pipeline works on the live site with the real models. 156 tests pass.
 - **Phase 2 (Live tuning) is done as far as time allows.** All four samples have run live and finished with a valid suite. CASE 03 and the GitHub sample ran on 29 Nov on the code pushed that evening. The GitHub sample fetched the issue and ran two repository searches; `GITHUB_TOKEN` is now set on Vercel.
-- **The Validator loop that fired in the last four runs had one cause, now fixed in code:** the coverage check demanded an `@AC-n` tag on every scenario, but scenarios written for an edge case or an open question have no criterion to cite. See "Decisions". Not yet seen live.
+- **The Validator loop that fired in the last four runs had one cause, now fixed in code:** the coverage check demanded an `@AC-n` tag on every scenario, but scenarios written for an edge case or an open question have no criterion to cite. See "Decisions". Confirmed by one live run: CASE 01 on the final deployment passed on the first draft.
 - **The CASE 02 run confirmed the 27 Nov afternoon prompt changes:** the Skeptic left placeholder scenarios alone, placeholders were narrower, and the Validator's line named what it rejected. Both loops fired, and all four Skeptic notes were really fixed (checked by hand).
 - **Three smaller things from CASE 02 are fixed** (commit "End the Test Designer's later asks with the reply format and stop repeated placeholders"): the fix and revise asks now end with a file-only format line, a rule stops the same placeholder step being repeated across scenarios, and the Skeptic's loop reason no longer stops mid-sentence. The first two are prompt changes, unconfirmed until a live run.
 - **The six weaknesses from the second real run are fixed, and a third real run on the same story confirmed most of it.** Four held fully (no invented outcomes, the `@needs-clarification` tag in the right place, Examples in the exports, the Analyst keeps the actor). Two held mostly: 2 of 8 questions still join two decisions with "and" (it was 5 of 8 with three each), and one Risk Ranker reason still cites a loosely related question. The Skeptic did not object to placeholders. This is one story only; the samples have not been checked.
@@ -64,6 +64,8 @@ CASE 02 (clinic appointments) on the 27 Nov afternoon code, both loops firing: 9
 | On-screen estimate | $0.161 | $0.235 |
 | Loops | 1 (Validator: four scenarios with no `@AC` tag) | 2 (the same Validator cause, and one Skeptic revision) |
 | Result | 6 of 6 criteria, 7 of 7 edge cases, 10 scenarios, Skeptic passed with 4 minor notes | 5 of 5 criteria, 9 scenarios, 2 lessons from 8 past issues |
+
+CASE 01 on the final deployment (29 Nov, after the tag rule was relaxed): 7 model calls, 44 s, on-screen estimate $0.111, no loops. 6 of 6 criteria, 7 of 7 edge cases, 9 scenarios; the first draft passed and the Skeptic passed it with 3 minor notes. That matches the clean run of 27 Nov.
 
 In CASE 03 the fix round used 2,003 output tokens for an 85-line file, about the size of the file, so the file-only line appears to work. 8 of 10 scenarios carried `@needs-clarification` (it was 10 of 10 on CASE 02).
 
@@ -132,12 +134,11 @@ In CASE 03 the fix round used 2,003 output tokens for an 85-line file, about the
 In order. Each has a GitHub issue under its milestone.
 
 1. Submit (#18, #19, #20): final `hackathon-guard` run, open the production URL in a private window, then the owner submits the repository URL, the production URL and the summary.
-2. If there is time and budget for one more live run (about $0.10 to $0.25, ask first): confirm that the relaxed tag rule removes the Validator loop.
-3. Compare the on-screen cost estimate with real LiteLLM spend and set `PRICE_MAIN` / `PRICE_FAST` if needed (#10).
-4. Confirm on the live site that Stop cancels a run. Tell the owner how it will be checked before doing it.
-5. Record replays with `npm run record` and commit `public/replays/` (#13). Ask first: it costs about four runs.
-6. Phase 3: accessibility pass, browsers and a phone, README with live screenshots (#14, #15, #16).
-7. Phase 4: run the `hackathon-guard` agent, then submit (#18, #19, #20).
+2. Compare the on-screen cost estimate with real LiteLLM spend and set `PRICE_MAIN` / `PRICE_FAST` if needed (#10).
+3. Confirm on the live site that Stop cancels a run. Tell the owner how it will be checked before doing it.
+4. Record replays with `npm run record` and commit `public/replays/` (#13). Ask first: it costs about four runs.
+5. Phase 3: accessibility pass, browsers and a phone, README with live screenshots (#14, #15, #16).
+6. Phase 4: run the `hackathon-guard` agent, then submit (#18, #19, #20).
 
 ## Session log
 
@@ -149,6 +150,7 @@ In order. Each has a GitHub issue under its milestone.
 - Pushed. Ran CASE 03 and the GitHub sample on the live site through the browser (about $0.40 by the on-screen estimate). Both finished with a valid suite. Figures are in "Measurements".
 - Those runs showed why the Validator loop kept firing; fixed in the coverage check with tests (148 to 156).
 - Replaced the two README screenshots with captures from the live site.
+- Pushed again after a final audit, then ran CASE 01 once on the final deployment with the owner's approval. It passed with no loop. Left for the owner: check the permission mode, open the site in a private window, submit.
 
 ### Fri 27 Nov 2026 (Claude Code on the owner's machine, early afternoon)
 
