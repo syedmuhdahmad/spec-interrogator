@@ -12,14 +12,15 @@ Every agent working on this repository reads this file first and updates it befo
 
 ## Where things stand
 
-Last updated: Fri 27 Nov 2026, 16:00 PKT.
+Last updated: Sun 29 Nov 2026, 20:15 PKT.
 
 - **Deadline:** submissions close Mon 30 Nov 2026 at 2:00 PM PKT. Aim to submit by 10:00 AM. The app must stay live until winners are announced in mid-December.
 - **Live:** https://spec-interrogator.vercel.app, deployed from `main` by Vercel (project `spec-interrogator`). Every push to `main` redeploys. A changed environment variable needs a redeploy to take effect.
 - **Repo:** `syedmuhdahmad/spec-interrogator`, public. CI (GitHub Actions) runs the secret scan, lint, type-check, tests and build on every push.
-- **Phase 1 (Foundation) is done.** The whole pipeline works on the live site with the real models. 138 tests pass.
-- **Phase 2 (Live tuning) is under way.** Only one of the four samples (CASE 01, wallet top-up) has been run live, most recently on the 27 Nov midday code. The other three have never been run against the real models.
-- **That CASE 01 run showed four more weaknesses, now fixed in code and prompts** (commits "Carry Background steps into the exports and name what the Validator rejected" and "Show the Skeptic the open questions and keep placeholders narrow"). The two prompt changes are unconfirmed until the next live run.
+- **Phase 1 (Foundation) is done.** The whole pipeline works on the live site with the real models. 148 tests pass.
+- **Phase 2 (Live tuning) is under way.** CASE 01 (wallet top-up) and CASE 02 (clinic appointments) have been run live. CASE 03 and the GitHub sample have never been run against the real models.
+- **The CASE 02 run confirmed the 27 Nov afternoon prompt changes:** the Skeptic left placeholder scenarios alone, placeholders were narrower, and the Validator's line named what it rejected. Both loops fired, and all four Skeptic notes were really fixed (checked by hand).
+- **Three smaller things from CASE 02 are fixed** (commit "End the Test Designer's later asks with the reply format and stop repeated placeholders"): the fix and revise asks now end with a file-only format line, a rule stops the same placeholder step being repeated across scenarios, and the Skeptic's loop reason no longer stops mid-sentence. The first two are prompt changes, unconfirmed until a live run.
 - **The six weaknesses from the second real run are fixed, and a third real run on the same story confirmed most of it.** Four held fully (no invented outcomes, the `@needs-clarification` tag in the right place, Examples in the exports, the Analyst keeps the actor). Two held mostly: 2 of 8 questions still join two decisions with "and" (it was 5 of 8 with three each), and one Risk Ranker reason still cites a loosely related question. The Skeptic did not object to placeholders. This is one story only; the samples have not been checked.
 - **Three export defects from that third run are fixed in code and tested** (commit "Name uncovered edge cases, keep the clarification tag in stubs, tidy file names").
 - **No recorded replays exist yet.** `public/replays/` is empty, so `DEMO_MODE=replay` has nothing to show.
@@ -49,6 +50,8 @@ CASE 01 (wallet top-up) on the production URL, 27 Nov:
 Per-agent tokens in the tuned run: Planner 773, Analyst 1,338, Ambiguity Hunter 2,200, Edge-Case Explorer 2,263, Test Designer 2,972, Skeptic 4,339, Risk Ranker 2,305.
 
 CASE 01 again on the 27 Nov midday code, with both loops firing (one Validator fix round, one Skeptic revision): 9 model calls, 30,688 tokens, 68 s, about $0.20 at the assumed prices (summed from the Log tab, not read off the screen). 6 of 6 criteria, 6 of 7 edge cases, 9 scenarios. The Test Designer ran three times and used 16,363 of the tokens. So a run costs about $0.10 when the first draft passes and about $0.20 when both loops fire.
+
+CASE 02 (clinic appointments) on the 27 Nov afternoon code, both loops firing: 9 model calls, 36,074 tokens, 92 s, about $0.26 at the assumed prices. 8 of 8 criteria, 6 of 7 edge cases, 10 scenarios. Test Designer output tokens: 1,701 for the first draft, 2,886 for the fix round and 4,829 for the revision, for a file that grew from 87 to 98 lines. The later replies carried text outside the file; the cap is 6,000.
 
 ## Decisions, and why
 
@@ -96,9 +99,9 @@ CASE 01 again on the 27 Nov midday code, with both loops firing (one Validator f
 1. **Budget drain.** Rate limits live in each server instance's memory, so they slow abuse down and do not enforce a daily cap. See issue #17.
 2. **No replay fallback yet.** See issue #13.
 3. **Cancellation on Vercel is untested.** `vercel.json` sets `supportsCancellation` for the run route as Vercel's docs describe, but nobody has confirmed on the live site that pressing Stop ends the model calls.
-4. **Three samples are untested live.** The GitHub sample (`microsoft/playwright` issue 30976) was checked against the public API on 27 Nov: it exists, is an issue and not a pull request, is closed, and has a body of about 1,600 characters and 2 comments. The app itself has still never fetched it.
-5. **No loop appears when the first draft passes.** That is correct, but judges then do not see the Validator send work back. Consider whether a sample should reliably show one. The owner has not decided.
-6. **Many placeholder steps on a vague story.** On CASE 01, 8 of 9 scenarios held a `<TBD: ...>` step and three had nothing else in their Then steps. The Test Designer prompt was narrowed for this; the effect is unconfirmed. Watch both ways: too many placeholders, or the suite going back to asserting undecided things.
+4. **Two samples are untested live: CASE 03 and the GitHub sample.** The GitHub sample (`microsoft/playwright` issue 30976) was checked against the public API on 27 Nov: it exists, is an issue and not a pull request, is closed, and has a body of about 1,600 characters and 2 comments. The app itself has still never fetched it.
+5. **Loops now fire in most runs, and cost.** The last three real runs all had a genuine Skeptic revision and the last two also a Validator fix round, each time for a real fault. A looping run costs about $0.20 to $0.26 and takes 70 to 90 s. Recommendation given to the owner: leave it, stage nothing. The owner has not answered. If the budget gets tight, a missing tag could get a small targeted fix and not a full rewrite.
+6. **Many placeholder steps on a vague story.** On CASE 01, 8 of 9 scenarios held a `<TBD: ...>` step and three had nothing else in their Then steps. The Test Designer prompt was narrowed for this, and CASE 02 confirmed it: eight of ten scenarios mixed concrete checks with one placeholder. But all ten still carried a placeholder, because one step was repeated; a further rule against that is unconfirmed. Watch both ways: too many placeholders, or the suite going back to asserting undecided things.
 7. **"Addressed in the revision" is not verified.** The chip and the test plan heading appear when a revised suite passes the parser and the coverage check. Nothing checks that the Skeptic's objections were really fixed. In the third real run all four notes were in fact fixed (checked by hand). The notes can name scenarios that the revision renamed.
 8. **No code checks that a Then step is observable.** "Then it works" passes the Validator; only the Skeptic can catch it.
 9. **Jira import is untested.** The Examples table header is written as an ordinary row, and nobody has imported the CSV into Jira.
@@ -112,8 +115,8 @@ CASE 01 again on the 27 Nov midday code, with both loops firing (one Validator f
 
 In order. Each has a GitHub issue under its milestone.
 
-1. Run CASE 02, CASE 03 and the GitHub sample live, read the output as a QA lead would, and tune prompts (#9, #11, #12). Ask the owner for the Log tab as well as the files. On the first run after the 27 Nov afternoon push, check the two new prompt rules: the Skeptic leaves placeholder scenarios alone, and no scenario is all placeholders. Watch for open risks 6, 10 and 11, and read what the Validator names if it sends a draft back. Each run costs about $0.10 to $0.15, more with a revision round. The owner runs them and pastes the output. Ask before spending.
-2. Decide with the owner whether a sample should reliably show a feedback loop. Give options and a recommendation; do not fake a loop. New evidence: the last two real runs both produced a genuine Skeptic revision, and CASE 01 also a Validator fix round, so loops do happen unprompted. A looping run costs about twice a clean one.
+1. Push the local commits (run `hackathon-guard` first), then run CASE 03 and the GitHub sample live (#11, #12). In the first run, check the Test Designer's output tokens on the fix and revise rounds (they should be near the first draft's) and how many scenarios carry `@needs-clarification`. Each run costs about $0.10 to $0.26. Ask before spending.
+2. Get the owner's answer on the feedback loops (see open risk 5).
 3. Compare the on-screen cost estimate with real LiteLLM spend and set `PRICE_MAIN` / `PRICE_FAST` if needed (#10).
 4. Add `GITHUB_TOKEN` (fine-grained, public repositories, read-only) on Vercel and redeploy (#12). The owner does this.
 5. Confirm on the live site that Stop cancels a run. Tell the owner how it will be checked before doing it.
@@ -123,6 +126,12 @@ In order. Each has a GitHub issue under its milestone.
 
 ## Session log
 
+### Sun 29 Nov 2026 (Claude Code on the owner's machine, evening)
+
+- The owner ran CASE 02 on the 27 Nov afternoon code and pasted the Log tab and all four files. See "Where things stand" and "Measurements".
+- A builder agent's work on three follow-ups was cut off when the previous session ended. Its changes were complete apart from one over-strict test assertion; that was removed, verify passes (138 to 148 tests), and the work is committed locally.
+- The owner said about two hours of working time were left. Priorities agreed from here are in "Next steps".
+
 ### Fri 27 Nov 2026 (Claude Code on the owner's machine, early afternoon)
 
 - The midday commits were pushed and deployed. The owner connected the Vercel connector for read-only use (deployment status and runtime logs). The plan keeps runtime logs for about one hour, and a clean run writes nothing to them.
@@ -130,7 +139,7 @@ In order. Each has a GitHub issue under its milestone.
 - Fixed three export defects it showed, with tests (102 to 109): Playwright stubs lost the `@needs-clarification` tag, file names could end in a hyphen, and the test plan did not name the edge cases with no scenario.
 - The owner then ran CASE 01 on that code and pasted the Log tab and all four files. Both loops fired. It confirmed the three export fixes live and showed four more weaknesses, fixed with tests (109 to 134): Background steps were missing from the Jira CSV and the stubs, the Validator's line was only a count, the Skeptic had a placeholder scenario dropped, and placeholders were over-used.
 - The owner said "not now" to adding server log lines for the Stop check, so that check is parked.
-- Those fixes were audited, pushed and deployed. The audit noticed that the session seemed to be in auto mode and not Accept Edits; the owner was told and asked to check the mode picker.
+- Those fixes were audited, pushed and deployed. Lesson: the tracked settings file sets Accept Edits, but the desktop app has its own mode picker for a session. At the start of a session, ask the owner to confirm the picker shows Accept Edits.
 - Then, at no model cost: moved the retry cap into `LIMITS` and added tests that prove it and the history search cap (134 to 138), confirmed the GitHub sample issue exists, and looked at the new Validator line in a browser with the mock model.
 - To run the app locally in a browser pane, a temporary `.claude/launch.json` that sets `MOCK_LLM=1` on the command line works; check `/api/status` says `mock` before starting a run, and delete the file afterwards.
 - Still open: CASE 02, CASE 03 and the GitHub sample are unrun, and the loop decision has not been put to the owner.
