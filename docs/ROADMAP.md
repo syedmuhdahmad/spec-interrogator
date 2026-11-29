@@ -24,10 +24,10 @@ Submissions close Monday 30 November 2026 at 2:00 PM PKT. Each phase is a GitHub
 ## Phase 2: Live tuning
 
 - [x] Confirm model names with the gateway's `/models` endpoint
-- [ ] Run the three made-up samples live; fix whatever the real model does differently from the mock
-- [ ] Tune prompts for specificity (questions that quote the text, assertions that check something)
-- [ ] Measure tokens, cost and time per run; adjust `maxTokens` and `LIMITS`
-- [ ] Confirm the GitHub sample issue and add `GITHUB_TOKEN`
+- [x] Run the three made-up samples live; fix whatever the real model does differently from the mock
+- [x] Tune prompts for specificity (questions that quote the text, assertions that check something)
+- [x] Measure tokens, cost and time per run; adjust `maxTokens` and `LIMITS`
+- [x] Confirm the GitHub sample issue and add `GITHUB_TOKEN`
 
 ## Phase 3: Judge-proofing
 
@@ -35,7 +35,7 @@ Submissions close Monday 30 November 2026 at 2:00 PM PKT. Each phase is a GitHub
 - [ ] Test `DEMO_MODE=replay` on a preview deployment
 - [ ] Accessibility pass: keyboard only, screen reader labels, contrast
 - [ ] Check on a phone and in Firefox and Safari
-- [ ] README: live URL, final screenshots
+- [x] README: live URL, final screenshots
 - [ ] Stretch: shared rate-limit store
 
 ## Phase 4: Submit and keep alive

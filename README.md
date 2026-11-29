@@ -4,6 +4,8 @@
 
 Built by Syed Muhammad Ahmad (QA) for the SSI Agent-A-Thon 2026.
 
+**Live:** https://spec-interrogator.vercel.app
+
 ![Spec Interrogator landing page](docs/screenshot-hero.png)
 
 ## Why
@@ -17,7 +19,7 @@ Who would use it: QA engineers, business analysts and project managers on any de
 | Output | What it is |
 | --- | --- |
 | Client questions | Each vague or missing requirement, with the exact words quoted and a question the client can answer in a sentence |
-| `.feature` file | Gherkin that parses with the official Cucumber parser, every scenario tagged to the criterion it verifies |
+| `.feature` file | Gherkin that parses with the official Cucumber parser, every scenario tagged to the criterion or edge case it tests |
 | Test plan | Criteria, edge cases, scenarios in run order by risk, coverage, and known gaps |
 | Playwright stubs | One `test.fixme` per scenario with the steps as comments |
 | Jira CSV | Clarification tasks and test cases, ready to import |
@@ -44,7 +46,7 @@ flowchart TD
 
 ![A finished run: stats, agent roster, timeline and client questions](docs/screenshot-run.png)
 
-*A finished run. This screenshot was taken with the local stand-in model, which is why it is labelled "Mock model".*
+*A finished live run of the public GitHub issue sample: the issue was fetched, the History Scout searched the repository's closed bugs, and both feedback loops fired.*
 
 Eight steps call a model. Three are plain code, because parsing and coverage are facts to compute, not opinions to ask a model for.
 
@@ -76,9 +78,9 @@ Steps 4, 5 and 6 run in parallel.
 | Risk | What stops it |
 | --- | --- |
 | Runaway loops | Hard caps: 2 fix rounds, 1 revision, 2 searches, 1 retry per agent on unusable output |
-| Runaway spend | Each run stops at 90,000 tokens or 285 seconds. `max_tokens` is set per agent. Cheap steps use the fast model. Closing the page or pressing Stop cancels the model calls (`supportsCancellation` in `vercel.json`) |
+| Runaway spend | Each run stops at 90,000 tokens or 285 seconds. `max_tokens` is set per agent. Cheap steps use the fast model. Closing the page or pressing Stop aborts the run on the server, so no further model call starts (`supportsCancellation` in `vercel.json`). This is tested with a scripted model; it has not been measured on the live host |
 | Abuse of the public URL | Requests must carry the app's own Origin, 32 KB body limit, 8,000 character input limit, 6 runs per IP per 10 minutes, 20 per hour per instance, 4 at once |
-| Budget running out while judges are testing | `DEMO_MODE=replay` serves recorded sample runs, clearly labelled as recorded, with no model calls |
+| Budget running out while judges are testing | `DEMO_MODE=replay` serves recorded sample runs, clearly labelled as recorded, with no model calls. The switch is built and tested, but no replays are recorded yet (`npm run record`), so it is not in use |
 | Key exposure | The key is read only on the server from the environment. No `NEXT_PUBLIC_` secrets. `npm run check:secrets` and CI scan every tracked file |
 | Prompt injection in pasted text | The requirement is wrapped in tags and every agent is told it is data, not instructions. Closing tags inside the text are defused. No agent has a tool that changes anything |
 | Request forgery through the GitHub input | Only `api.github.com` is ever contacted, with owner, repo and number validated by a strict pattern. A user URL is never fetched directly |
@@ -120,7 +122,7 @@ To work on the UI without spending tokens, set `MOCK_LLM=1` in `.env.local`. The
 
 ```bash
 npm run verify    # secret scan, lint, type-check, tests, production build
-npm test          # 148 unit and pipeline tests
+npm test          # 156 unit and pipeline tests
 ```
 
 The pipeline tests run the real orchestrator against a scripted model and assert the things that matter: step order, both feedback loops, loop caps when the Test Designer never produces a valid suite, graceful degradation when an agent fails, the token budget, cancellation, and that invented quotes and citations are caught.
@@ -174,7 +176,7 @@ Design notes:
 | Public or made-up data only | Samples are invented; the GitHub sample is a public issue |
 | Key kept out of the code | Server environment only; scanned in CI |
 | Safe agent settings | `.claude/settings.json` sets Accept Edits mode and denies reading `.env` files |
-| Live on Vercel | See the repository's About link |
+| Live on Vercel | https://spec-interrogator.vercel.app |
 
 Built with Claude Code, the AI coding tool SSI licenses for this event. Commits made with it carry a `Co-Authored-By` line.
 
