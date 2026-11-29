@@ -185,6 +185,88 @@ describe("runPipeline", () => {
     expect(last).toMatchObject({ type: "run_done", partial: false });
   });
 
+  it("accepts a first draft whose extra scenarios cite only an edge case or an open question, with no fix round", async () => {
+    const draft = [
+      "Feature: Wallet top-up",
+      "",
+      "  @AC-1 @AC-2 @EC-1",
+      "  Scenario: Successful top-up",
+      "    When the customer tops up 20.00",
+      "    Then the wallet balance increases by 20.00",
+      "",
+      "  @AC-3 @EC-3",
+      "  Scenario: Failed payment",
+      "    When the card is declined",
+      "    Then an error is shown",
+      "",
+      "  @AC-4",
+      "  Scenario: Large amount asks for extra verification",
+      "    When the customer tops up 5000.00",
+      "    Then extra verification is requested",
+      "",
+      // No criterion states this, so there is none to cite.
+      "  @EC-4",
+      "  Scenario: Top-up from an account that may not top up",
+      "    When a customer whose wallet is frozen tops up 20.00",
+      "    Then the top-up is refused and the balance is unchanged",
+      "",
+      // An open question with no criterion and no edge case: the model writes no tag, code adds one.
+      "  Scenario: Other devices when the card is replaced",
+      "    When the customer replaces the saved debit card",
+      "    Then other signed-in devices show <TBD: what other devices show>",
+    ].join("\n");
+    const llm = new ScriptedLlm((request) => {
+      if (request.agent === "designer") return "```gherkin\n" + draft + "\n```";
+      if (request.agent === "skeptic") return '{"verdict":"pass","issues":[],"strengths":[]}';
+      return undefined;
+    });
+    const { events, artifacts, last } = await run(STORY, llm);
+
+    expect(llm.count("designer")).toBe(1);
+    expect(ofType(events, "loop")).toHaveLength(0);
+    const checks = ofType(events, "tool").filter((event) => event.tool === "check_coverage");
+    expect(checks).toHaveLength(1);
+    expect(checks[0].ok).toBe(true);
+    expect(artifacts.validation).toMatchObject({ ok: true, stepIssues: [], stats: { scenarios: 5, acCovered: 4, acTotal: 4 } });
+    expect(last).toMatchObject({ type: "run_done", partial: false });
+
+    // Neither scenario was given a criterion it does not verify.
+    const tagsOf = (name: string) => parseGherkin(artifacts.feature ?? "").scenarios.find((scenario) => scenario.name === name)?.tags ?? [];
+    expect(tagsOf("Top-up from an account that may not top up").filter((tag) => /^@(AC|EC)-/.test(tag))).toEqual(["@EC-4"]);
+    expect(tagsOf("Other devices when the card is replaced")).toContain("@needs-clarification");
+    expect(tagsOf("Other devices when the card is replaced").some((tag) => /^@AC-/.test(tag))).toBe(false);
+
+    expect(llm.calls.filter((call) => call.agent === "designer")[0].system).toContain(
+      "A scenario that tests only an edge case or an open question needs no @AC tag: never attach a criterion the scenario does not verify.",
+    );
+  });
+
+  it("still sends back a draft with a scenario that is linked to nothing, and names the problem", async () => {
+    const scenario = (tags: string, name: string, ...steps: string[]) => [...(tags ? [`  ${tags}`] : []), `  Scenario: ${name}`, ...steps.map((step) => `    ${step}`)].join("\n");
+    const sound = [
+      scenario("@AC-1 @AC-2 @EC-1", "Successful top-up", "When the customer tops up 20.00", "Then the wallet balance increases by 20.00"),
+      scenario("@AC-3 @EC-3", "Failed payment", "When the card is declined", "Then an error is shown"),
+      scenario("@AC-4", "Large amount asks for extra verification", "When the customer tops up 5000.00", "Then extra verification is requested"),
+    ];
+    const file = (...scenarios: string[]) => "```gherkin\n" + ["Feature: Wallet top-up", ...scenarios].join("\n\n") + "\n```";
+    const stray = (tags: string) => scenario(tags, "Receipt is sent by email", "When the customer tops up 20.00", "Then a receipt is sent by email");
+    const llm = new ScriptedLlm((request, callNumber) => {
+      if (request.agent === "designer") return callNumber === 1 ? file(...sound, stray("")) : file(...sound, stray("@AC-1"));
+      if (request.agent === "skeptic") return '{"verdict":"pass","issues":[],"strengths":[]}';
+      return undefined;
+    });
+    const { events, artifacts, last } = await run(STORY, llm);
+
+    const loops = ofType(events, "loop");
+    expect(loops.map((loop) => `${loop.from}->${loop.to}`)).toEqual(["validator->designer"]);
+    expect(loops[0].reason).toBe(
+      '1 scenario problem(s): "Receipt is sent by email": No @AC-n or @EC-n tag: the scenario is not linked to a criterion or an edge case.',
+    );
+    expect(llm.count("designer")).toBe(2);
+    expect(artifacts.validation?.ok).toBe(true);
+    expect(last).toMatchObject({ type: "run_done", partial: false });
+  });
+
   it("shows the Test Designer and the Risk Ranker the open questions, as questions and not only as terms", async () => {
     const question = "Above what amount is extra verification required: a fixed limit, or a limit per customer?";
     const llm = new ScriptedLlm((request) =>

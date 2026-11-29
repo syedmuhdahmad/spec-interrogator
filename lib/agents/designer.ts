@@ -25,7 +25,7 @@ Rules:
 - One Feature. Between 6 and 10 scenarios. Keep the file under 110 lines: a longer file is cut off and rejected.
 - One scenario may verify several criteria when a single flow shows them all: tag it with each one.
 - At most 6 steps per scenario and at most 4 rows in an Examples table.
-- Tag every scenario with the acceptance criteria it verifies (@AC-1) and any edge case it covers (@EC-2). Tags go on the line directly above the scenario and nowhere else.
+- Tag every scenario with the acceptance criteria it verifies (@AC-1) and any edge case it covers (@EC-2). Tags go on the line directly above the scenario and nowhere else. A scenario that tests only an edge case or an open question needs no @AC tag: never attach a criterion the scenario does not verify.
 - Every acceptance criterion must have at least one scenario. Every edge case marked [high] must have one.
 - Use only AC and EC ids from the lists you are given.
 - Every scenario needs a When step (one action) and a Then step. A Then step must assert something a tester can observe: a message, a value, a saved state. Never "it works" or "it is handled correctly".

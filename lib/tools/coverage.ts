@@ -9,7 +9,9 @@ import type { ParsedFeature } from "./gherkin";
  *
  * A suite passes when it parses, every acceptance criterion and every
  * high-severity edge case has at least one tagged scenario, and no scenario
- * is structurally broken.
+ * is structurally broken. Every scenario must be linked to something: a
+ * criterion (@AC-n), an edge case (@EC-n) or an open question (the
+ * @needs-clarification tag that code puts on a scenario with a placeholder).
  */
 export function checkCoverage(
   parsed: ParsedFeature,
@@ -57,8 +59,10 @@ export function checkCoverage(
     if (key && seenNames.has(key)) issue(`Duplicate scenario name (also at line ${seenNames.get(key)}).`);
     else if (key) seenNames.set(key, scenario.line);
 
-    const linksToCriterion = scenario.tags.some((tag) => /^@AC-\d+$/i.test(tag));
-    if (!linksToCriterion) issue("No @AC-n tag: the scenario is not linked to an acceptance criterion.");
+    // A scenario for an edge case or an open question may have no criterion to cite:
+    // demanding an @AC tag there pushes the model into citing one it does not verify.
+    const linked = scenario.tags.some((tag) => /^@(AC|EC)-\d+$/i.test(tag) || /^@needs-clarification$/i.test(tag));
+    if (!linked) issue("No @AC-n or @EC-n tag: the scenario is not linked to a criterion or an edge case.");
   }
 
   if (parsed.scenarios.length === 0) {

@@ -281,9 +281,69 @@ describe("checkCoverage", () => {
     ].join("\n");
     const problems = checkCoverage(parseGherkin(messy), criteria, edgeCases).stepIssues.map((issue) => issue.problem).join(" | ");
     expect(problems).toMatch(/Duplicate scenario name/);
-    expect(problems).toMatch(/No @AC-n tag/);
+    expect(problems).toMatch(/No @AC-n or @EC-n tag/);
     expect(problems).toMatch(/no Examples rows/);
     expect(problems).toMatch(/@AC-9 does not match/);
+  });
+
+  describe("which scenarios count as linked", () => {
+    const NOT_LINKED = "No @AC-n or @EC-n tag: the scenario is not linked to a criterion or an edge case.";
+    /** A fully covered suite plus one more scenario under the given tag line (or none). */
+    const withExtra = (tagLine: string) =>
+      [
+        GOOD.trimEnd(),
+        "",
+        ...(tagLine ? [`  ${tagLine}`] : []),
+        "  Scenario: Top-up while another top-up is pending",
+        "    When the customer tops up 20.00 while an earlier top-up is pending",
+        "    Then the second top-up is refused",
+        "",
+      ].join("\n");
+    const problemsFor = (tagLine: string) => {
+      const parsed = parseGherkin(withExtra(tagLine));
+      expect(parsed.ok).toBe(true);
+      expect(parsed.scenarios).toHaveLength(3);
+      return checkCoverage(parsed, criteria, edgeCases);
+    };
+
+    it("passes a scenario tagged only with an edge case, in either letter case", () => {
+      expect(problemsFor("@EC-1")).toMatchObject({ ok: true, stepIssues: [] });
+      expect(problemsFor("@ec-2")).toMatchObject({ ok: true, stepIssues: [] });
+    });
+
+    it("passes a scenario tagged only with @needs-clarification, in either letter case", () => {
+      expect(problemsFor("@needs-clarification")).toMatchObject({ ok: true, stepIssues: [] });
+      expect(problemsFor("@Needs-Clarification")).toMatchObject({ ok: true, stepIssues: [] });
+    });
+
+    it("still rejects a scenario with no tags, or with only a priority tag", () => {
+      for (const tagLine of ["", "@P1", "@P1 @smoke"]) {
+        const report = problemsFor(tagLine);
+        expect(report.ok).toBe(false);
+        expect(report.stepIssues).toEqual([
+          { scenario: "Top-up while another top-up is pending", line: expect.any(Number), problem: NOT_LINKED },
+        ]);
+      }
+    });
+
+    it("leaves a scenario tagged with a criterion as it was", () => {
+      expect(problemsFor("@AC-1")).toMatchObject({ ok: true, stepIssues: [] });
+      expect(problemsFor("@AC-1 @EC-2 @needs-clarification")).toMatchObject({ ok: true, stepIssues: [] });
+    });
+
+    it("still requires a scenario for every criterion, however the other scenarios are tagged", () => {
+      const onlyEdgeCases = "Feature: X\n  @EC-1\n  Scenario: Y\n    When a\n    Then b\n  @needs-clarification\n  Scenario: Z\n    When a\n    Then <TBD: b>\n";
+      const report = checkCoverage(parseGherkin(onlyEdgeCases), criteria, edgeCases);
+      expect(report.ok).toBe(false);
+      expect(report.stepIssues).toEqual([]);
+      expect(report.uncoveredACs).toEqual(["AC-1", "AC-2"]);
+    });
+
+    it("still reports an edge-case tag that matches nothing", () => {
+      const report = problemsFor("@EC-9");
+      expect(report.ok).toBe(false);
+      expect(report.stepIssues.map((issue) => issue.problem)).toEqual(["@EC-9 does not match any criterion or edge case."]);
+    });
   });
 
   it("treats a file that does not parse as covering nothing", () => {
@@ -336,7 +396,7 @@ describe("describeValidation", () => {
     ...rest,
   });
   const NO_THEN = "There is no Then step: nothing is being checked.";
-  const NO_TAG = "No @AC-n tag: the scenario is not linked to an acceptance criterion.";
+  const NO_TAG = "No @AC-n or @EC-n tag: the scenario is not linked to a criterion or an edge case.";
 
   it("keeps the text for a suite that passed", () => {
     expect(describeValidation(checkCoverage(parseGherkin(GOOD), criteria, edgeCases))).toBe(
@@ -369,7 +429,7 @@ describe("describeValidation", () => {
     expect(report.stepIssues).toHaveLength(3);
     const line = describeValidation(report);
     expect(line).toBe(
-      '3 scenario problem(s): "Double-tap on confirm": No @AC-n tag: the scenario is not linked to an acceptance criterion; "Top-up": There is no Then step: nothing is being checked. (and 1 more)',
+      '3 scenario problem(s): "Double-tap on confirm": No @AC-n or @EC-n tag: the scenario is not linked to a criterion or an edge case; "Top-up": There is no Then step: nothing is being checked. (and 1 more)',
     );
     expect(line).not.toContain(".;");
   });
@@ -380,7 +440,7 @@ describe("describeValidation", () => {
       { scenario: "Top-up", line: 8, problem: NO_THEN },
     ]));
     expect(line).toBe(
-      '2 scenario problem(s): "Double-tap on confirm": No @AC-n tag: the scenario is not linked to an acceptance criterion; "Top-up": There is no Then step: nothing is being checked.',
+      '2 scenario problem(s): "Double-tap on confirm": No @AC-n or @EC-n tag: the scenario is not linked to a criterion or an edge case; "Top-up": There is no Then step: nothing is being checked.',
     );
   });
 
@@ -433,7 +493,7 @@ describe("describeValidation", () => {
     ]));
     expect(line.length).toBeLessThanOrEqual(320);
     expect(line.length).toBeGreaterThan(300);
-    expect(line.startsWith('3 scenario problem(s): "Double-tap on confirm": No @AC-n tag: the scenario is not linked to an acceptance criterion; "Top-up above the daily limit": The top-up amount is checked')).toBe(true);
+    expect(line.startsWith('3 scenario problem(s): "Double-tap on confirm": No @AC-n or @EC-n tag: the scenario is not linked to a criterion or an edge case; "Top-up above the daily limit": The top-up amount is checked')).toBe(true);
     expect(line.endsWith("… (and 1 more)")).toBe(true);
   });
 
