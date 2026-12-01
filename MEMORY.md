@@ -12,9 +12,9 @@ Every agent working on this repository reads this file first and updates it befo
 
 ## Where things stand
 
-Last updated: Sun 29 Nov 2026, 21:00 PKT.
+Last updated: Tue 1 Dec 2026, 09:45 PKT.
 
-- **Deadline:** submissions close Mon 30 Nov 2026 at 2:00 PM PKT. Aim to submit by 10:00 AM. The app must stay live until winners are announced in mid-December.
+- **Branch in progress:** `docs/detailed-readme` (created from `main`) with a full, detailed rewrite of `README.md`. `main` remains on commit `1eefeca`.
 - **Live:** https://spec-interrogator.vercel.app, deployed from `main` by Vercel (project `spec-interrogator`). Every push to `main` redeploys. A changed environment variable needs a redeploy to take effect.
 - **Repo:** `syedmuhdahmad/spec-interrogator`, public. CI (GitHub Actions) runs the secret scan, lint, type-check, tests and build on every push.
 - **Phase 1 (Foundation) is done.** The whole pipeline works on the live site with the real models. 156 tests pass.
@@ -133,14 +133,19 @@ In CASE 03 the fix round used 2,003 output tokens for an 85-line file, about the
 
 In order. Each has a GitHub issue under its milestone.
 
-1. Submit (#18, #19, #20): final `hackathon-guard` run, open the production URL in a private window, then the owner submits the repository URL, the production URL and the summary.
+1. Review, commit, and merge `docs/detailed-readme` into `main` (run `hackathon-guard` before pushing).
 2. Compare the on-screen cost estimate with real LiteLLM spend and set `PRICE_MAIN` / `PRICE_FAST` if needed (#10).
 3. Confirm on the live site that Stop cancels a run. Tell the owner how it will be checked before doing it.
 4. Record replays with `npm run record` and commit `public/replays/` (#13). Ask first: it costs about four runs.
-5. Phase 3: accessibility pass, browsers and a phone, README with live screenshots (#14, #15, #16).
-6. Phase 4: run the `hackathon-guard` agent, then submit (#18, #19, #20).
+5. Phase 3: accessibility pass, browsers and a phone (#14, #15).
 
 ## Session log
+
+### Tue 1 Dec 2026 (Cursor on the owner's machine, morning)
+
+- Created branch `docs/detailed-readme` from `main`.
+- Rewrote `README.md` with full, detailed documentation grounded in the codebase: table of contents, exports & UI tabs, built-in samples, 11-step architecture & deterministic code tools, feedback loops & graceful degradation, `/api/status` and `/api/run` NDJSON streaming protocol, `LIMITS`/`RATE_LIMITS`/security headers, measured live performance, local setup/mock/replay modes, full env var reference, 156-test breakdown, CI, Vercel deployment, project layout, extensibility, honest limits, and hackathon compliance.
+- Verified with `npm run verify` (secret scan, lint, type-check, 156 tests, production build) and checked for zero `sk` + hyphen matches.
 
 ### Sun 29 Nov 2026 (Claude Code on the owner's machine, evening)
 
