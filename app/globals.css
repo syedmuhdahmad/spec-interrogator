@@ -14,7 +14,8 @@
   --color-line-2: #3a3d4b;
   --color-ink: #f2f2f2;
   --color-muted: #a3a5b2;
-  --color-red: #e5333d;
+  --color-red: #f2555e;
+  --color-red-btn: #c9202b;
   --color-red-deep: #5c0e14;
   --color-yellow: #f5c542;
   --color-green: #3ddc84;
@@ -40,10 +41,11 @@ body {
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.55;
+  overflow-x: clip;
 }
 
 ::selection {
-  background: var(--color-red);
+  background: var(--color-red-btn);
   color: #fff;
 }
 
@@ -92,9 +94,10 @@ body {
     text-transform: uppercase;
     padding: 0.95rem 1.2rem;
     color: #fff;
-    background: var(--color-red);
+    background: var(--color-red-btn);
     box-shadow: 5px 5px 0 0 var(--color-red-deep);
     cursor: pointer;
+    touch-action: manipulation;
     transition:
       transform 80ms steps(2),
       box-shadow 80ms steps(2);
@@ -110,7 +113,7 @@ body {
   .btn:disabled {
     cursor: not-allowed;
     background: var(--color-line-2);
-    color: var(--color-muted);
+    color: #c2c4cf;
     box-shadow: 5px 5px 0 0 #000;
   }
 
@@ -152,11 +155,13 @@ body {
     line-height: 1.5;
   }
   .field::placeholder {
-    color: #6f7180;
+    color: #858899;
   }
   .field:focus {
-    outline: none;
     border-color: var(--color-yellow);
+  }
+  .field:focus:not(:focus-visible) {
+    outline: none;
   }
 
   .chip {
@@ -182,6 +187,10 @@ body {
     border-bottom: 3px solid transparent;
     white-space: nowrap;
     cursor: pointer;
+    touch-action: manipulation;
+  }
+  .tab:focus-visible {
+    outline-offset: -3px;
   }
   .tab:hover {
     color: var(--color-ink);

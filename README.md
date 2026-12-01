@@ -393,12 +393,12 @@ All environment variables are server-only and read in `lib/config.ts`. Never pre
 | `npm run check:secrets` | Scans all git-tracked and untracked non-ignored files for credentials and `.env` leaks. |
 | `npm run lint` | ESLint (`eslint-config-next`). |
 | `npm run typecheck` | `tsc --noEmit`. |
-| `npm test` | Runs all 156 Vitest unit and pipeline tests (`vitest run`). |
+| `npm test` | Runs all 160 Vitest unit, replay, and pipeline tests (`vitest run`). |
 | `npm run test:watch` | Interactive Vitest watch mode. |
 | `npm run build` | Next.js production build. |
 | `npm run record` | Records live sample runs into `public/replays/`. |
 
-### Test Suite (156 Tests)
+### Test Suite (160 Tests)
 
 No test makes a live model call. Pipeline behaviour is verified by invoking the real `runPipeline()` against scripted `LlmClient` and `GitHubClient` fakes:
 
@@ -406,6 +406,7 @@ No test makes a live model call. Pipeline behaviour is verified by invoking the 
 - **`tests/tools.test.ts`** — Gherkin parsing (`Rule`, `Background`, `Scenario Outline`, `Examples`, priority tag injection), coverage checks and validation message formatting, GitHub URL validation & search-term sanitization, and all four exporters (CSV injection neutralisation, Playwright comment escaping, Markdown escaping, uncovered edge-case reporting).
 - **`tests/clarification.test.ts`** — Code-owned `@needs-clarification` stripping and re-tagging across tags, comments, doc strings, Windows line endings, and invalid drafts.
 - **`tests/core.test.ts`** — JSON/fence extraction, loose quote matching, Zod schema coercion/capping, rate limiter sliding windows & pruning, concurrency gate, and `isSameOrigin` / `readBodyLimited` checks.
+- **`tests/replays.test.ts`** — Validates that every built-in sample has a complete, passing recorded replay in `public/replays/<id>.json` with all four export files.
 
 ### Continuous Integration
 
@@ -490,6 +491,8 @@ tests/
   tools.test.ts          Gherkin, coverage, GitHub, and exporter tests
   clarification.test.ts  @needs-clarification ownership tests
   core.test.ts           Schema, JSON, rate-limiter, and security helper tests
+  replays.test.ts        Validates recorded sample replays under public/replays/
+public/replays/          Committed live recordings for DEMO_MODE=replay fallback
 docs/
   ROADMAP.md             Phased milestones and checklist
   screenshot-hero.png    Landing page screenshot
@@ -513,7 +516,6 @@ The codebase follows SOLID boundaries so components can be added or swapped with
 - **Throughput.** A full run performs 7 to 11+ model calls (up to ~13 with retries). Against a 60 requests/minute gateway limit, sustained throughput is roughly 5 new runs per minute.
 - **Estimated on-screen cost.** Displayed USD values are calculated from configured token prices (`PRICE_MAIN`, `PRICE_FAST`) rather than real-time gateway billing APIs.
 - **No database or persistence.** Nothing pasted by a visitor is stored on the server; closing or resetting the page clears the run unless the user downloads the exports.
-- **Unrecorded replays.** The `DEMO_MODE=replay` playback path is built and tested, but `public/replays/` does not yet contain committed JSON recordings (`npm run record` has not been run to conserve budget).
 - **Live cancellation & Jira import.** Server-side cancellation (`supportsCancellation`) is configured and tested with scripted models, and Jira CSV generation is unit-tested, but neither has been verified against live Vercel abort telemetry or a live Jira Cloud import wizard yet.
 - **No guarantee that Skeptic notes were fully resolved.** The `Addressed in the revision` badge indicates that a revised suite passed the automated Gherkin parser and coverage checks, not a second semantic re-audit by the Skeptic.
 

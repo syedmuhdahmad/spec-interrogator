@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { AppStatus } from "@/app/api/status/route";
 import { SAMPLES, type Sample } from "@/lib/samples";
 import { Results } from "./Results";
@@ -48,6 +48,7 @@ export function Workbench() {
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
   const runRef = useRef<HTMLDivElement>(null);
+  const radioId = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -67,7 +68,11 @@ export function Workbench() {
   const replayOnly = status?.mode === "replay";
   const offline = status?.mode === "offline";
 
-  const scrollToRun = () => requestAnimationFrame(() => runRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  const scrollToRun = () =>
+    requestAnimationFrame(() => {
+      const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      runRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    });
 
   const runSample = (sample: Sample) => {
     if (sample.input.kind === "github") {
@@ -140,13 +145,26 @@ export function Workbench() {
       <form onSubmit={submit} className="panel mt-8 p-4 sm:p-6" aria-label="Your own requirement">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="lbl text-yellow">Or bring your own</h3>
-          <div role="radiogroup" aria-label="Input type" className="flex">
+          <div
+            role="radiogroup"
+            aria-label="Input type"
+            className="flex"
+            onKeyDown={(event) => {
+              if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+              event.preventDefault();
+              const next = source === "text" ? "github" : "text";
+              setSource(next);
+              document.getElementById(`${radioId}-${next}`)?.focus();
+            }}
+          >
             {(["text", "github"] as const).map((kind) => (
               <button
                 key={kind}
+                id={`${radioId}-${kind}`}
                 type="button"
                 role="radio"
                 aria-checked={source === kind}
+                tabIndex={source === kind ? 0 : -1}
                 onClick={() => setSource(kind)}
                 className={`lbl border-2 px-3 py-2 ${source === kind ? "border-ink bg-ink text-bg" : "border-line-2 text-muted hover:text-ink"}`}
               >
@@ -169,10 +187,13 @@ export function Workbench() {
               onChange={(event) => setText(event.target.value)}
               maxLength={maxChars + 2000}
               aria-describedby="story-help"
+              aria-invalid={Boolean(textProblem)}
               spellCheck
             />
             <div id="story-help" className="mt-2 flex flex-wrap justify-between gap-2 text-sm">
-              <span className={textProblem ? "text-red" : "text-muted"}>{textProblem ?? "The agents quote your exact words, so paste the requirement as written."}</span>
+              <span className={textProblem ? "text-red" : "text-muted"} aria-live="polite">
+                {textProblem ?? "The agents quote your exact words, so paste the requirement as written."}
+              </span>
               <span className={`lbl ${trimmed.length > maxChars ? "text-red" : "text-muted"}`}>
                 {trimmed.length.toLocaleString("en-US")} / {maxChars.toLocaleString("en-US")}
               </span>
@@ -193,9 +214,10 @@ export function Workbench() {
               onChange={(event) => setUrl(event.target.value)}
               maxLength={300}
               aria-describedby="issue-help"
+              aria-invalid={Boolean(url && !urlLooksRight)}
               autoComplete="off"
             />
-            <p id="issue-help" className={`mt-2 text-sm ${url && !urlLooksRight ? "text-red" : "text-muted"}`}>
+            <p id="issue-help" aria-live="polite" className={`mt-2 text-sm ${url && !urlLooksRight ? "text-red" : "text-muted"}`}>
               {url && !urlLooksRight
                 ? "Use the form https://github.com/owner/repo/issues/123."
                 : "Public repositories only. The History Scout also searches that repo's closed bugs."}
@@ -253,8 +275,18 @@ function RunView({ state, onReset, onStop }: { state: RunState; onReset: () => v
           ? { text: "Live run", tone: "text-green" }
           : null;
 
+  const liveAnnouncement =
+    state.phase === "done" && summary
+      ? `Interrogation complete. ${artifacts.ambiguities?.length ?? 0} client questions and ${validation?.stats.scenarios ?? 0} scenarios generated.`
+      : state.phase === "running"
+        ? "Interrogation running."
+        : "";
+
   return (
     <div className="mt-12" aria-busy={running}>
+      <p role="status" aria-live="polite" className="sr-only">
+        {liveAnnouncement}
+      </p>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="lbl text-red">Level 2 · Interrogation</p>

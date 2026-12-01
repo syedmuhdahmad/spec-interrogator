@@ -37,7 +37,7 @@ export function Roster({ rows }: { rows: TimelineRow[] }) {
             title={`${agent.name}: ${style?.label ?? "Waiting"}`}
           >
             <span className={`pixel-dot ${style?.dot ?? ""}`} aria-hidden />
-            <span className={`lbl !text-[0.62rem] !tracking-[0.06em] ${state ? "text-ink" : "text-muted"}`}>
+            <span className={`lbl min-w-0 break-words !text-[0.62rem] !tracking-[0.06em] ${state ? "text-ink" : "text-muted"}`}>
               {agent.short}
             </span>
             <span className="sr-only">{style?.label ?? "Waiting"}</span>
@@ -48,13 +48,27 @@ export function Roster({ rows }: { rows: TimelineRow[] }) {
   );
 }
 
+function latestAnnouncement(rows: TimelineRow[]): string {
+  const last = rows.at(-1);
+  if (!last) return "";
+  if (last.kind === "loop") {
+    return `Loop ${last.round} of ${last.max}: ${agentName(last.from)} sent back to ${agentName(last.to)}. ${last.reason}`;
+  }
+  const status = STATUS_STYLE[last.status].label;
+  return `${agentName(last.agent)}: ${status}.${last.message ? ` ${last.message}` : ""}`;
+}
+
 export function Timeline({ rows, running }: { rows: TimelineRow[]; running: boolean }) {
   if (rows.length === 0) {
     return <p className="p-4 text-muted">{running ? "Starting the agents…" : "The agents' steps will appear here."}</p>;
   }
 
   return (
-    <ol className="flex flex-col" aria-label="Agent timeline" aria-live="polite" aria-relevant="additions">
+    <>
+      <p role="status" aria-live="polite" className="sr-only">
+        {latestAnnouncement(rows)}
+      </p>
+      <ol className="flex flex-col" aria-label="Agent timeline">
       {rows.map((row) =>
         row.kind === "loop" ? (
           <li key={row.key} className="rise border-l-4 border-blue bg-blue/10 px-4 py-3">
@@ -102,6 +116,7 @@ export function Timeline({ rows, running }: { rows: TimelineRow[]; running: bool
           </li>
         ),
       )}
-    </ol>
+      </ol>
+    </>
   );
 }
