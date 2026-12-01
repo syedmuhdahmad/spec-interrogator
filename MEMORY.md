@@ -12,19 +12,19 @@ Every agent working on this repository reads this file first and updates it befo
 
 ## Where things stand
 
-Last updated: Sun 29 Nov 2026, 21:00 PKT.
+Last updated: Tue 1 Dec 2026, 10:30 PKT.
 
-- **Deadline:** submissions close Mon 30 Nov 2026 at 2:00 PM PKT. Aim to submit by 10:00 AM. The app must stay live until winners are announced in mid-December.
-- **Live:** https://spec-interrogator.vercel.app, deployed from `main` by Vercel (project `spec-interrogator`). Every push to `main` redeploys. A changed environment variable needs a redeploy to take effect.
+- **Branch in progress:** `docs/detailed-readme` (created from `main`) with the rewritten `README.md`, Phase 3 accessibility/responsive polish, all four recorded sample replays in `public/replays/`, and `tests/replays.test.ts` (160 tests pass). `main` remains on commit `1eefeca`.
+- **Live:** https://spec-interrogator.vercel.app, deployed from `main` by Vercel (project `spec-interrogator`). Verified HTTP 200 and `/api/status` reporting `mode: "live"`. Every push to `main` redeploys. A changed environment variable needs a redeploy to take effect.
 - **Repo:** `syedmuhdahmad/spec-interrogator`, public. CI (GitHub Actions) runs the secret scan, lint, type-check, tests and build on every push.
-- **Phase 1 (Foundation) is done.** The whole pipeline works on the live site with the real models. 156 tests pass.
-- **Phase 2 (Live tuning) is done as far as time allows.** All four samples have run live and finished with a valid suite. CASE 03 and the GitHub sample ran on 29 Nov on the code pushed that evening. The GitHub sample fetched the issue and ran two repository searches; `GITHUB_TOKEN` is now set on Vercel.
-- **The Validator loop that fired in the last four runs had one cause, now fixed in code:** the coverage check demanded an `@AC-n` tag on every scenario, but scenarios written for an edge case or an open question have no criterion to cite. See "Decisions". Confirmed by one live run: CASE 01 on the final deployment passed on the first draft.
-- **The CASE 02 run confirmed the 27 Nov afternoon prompt changes:** the Skeptic left placeholder scenarios alone, placeholders were narrower, and the Validator's line named what it rejected. Both loops fired, and all four Skeptic notes were really fixed (checked by hand).
-- **Three smaller things from CASE 02 are fixed** (commit "End the Test Designer's later asks with the reply format and stop repeated placeholders"): the fix and revise asks now end with a file-only format line, a rule stops the same placeholder step being repeated across scenarios, and the Skeptic's loop reason no longer stops mid-sentence. The first two are prompt changes, unconfirmed until a live run.
-- **The six weaknesses from the second real run are fixed, and a third real run on the same story confirmed most of it.** Four held fully (no invented outcomes, the `@needs-clarification` tag in the right place, Examples in the exports, the Analyst keeps the actor). Two held mostly: 2 of 8 questions still join two decisions with "and" (it was 5 of 8 with three each), and one Risk Ranker reason still cites a loosely related question. The Skeptic did not object to placeholders. This is one story only; the samples have not been checked.
-- **Three export defects from that third run are fixed in code and tested** (commit "Name uncovered edge cases, keep the clarification tag in stubs, tidy file names").
-- **No recorded replays exist yet.** `public/replays/` is empty, so `DEMO_MODE=replay` has nothing to show.
+- **Phase 1 (Foundation) is done.** The whole pipeline works on the live site with the real models. 160 tests pass.
+- **Phase 2 (Live tuning) is done.** All four samples have run live and finished with a valid suite. `GITHUB_TOKEN` is set on Vercel.
+- **Phase 3 (Judge-proofing) is done in code (on branch `docs/detailed-readme`):**
+  - All four sample replays recorded via `npm run record` into `public/replays/` (wallet-topup, clinic-booking, password-reset, github-issue; all `partial: false`, `validation.ok: true`, 4 exports each; guarded by `tests/replays.test.ts`).
+  - `DEMO_MODE=replay` verified locally against the production build (`/api/status` reports `replay`, `/api/run` returns 503, all 4 `/replays/*.json` return 200).
+  - Accessibility pass complete: WCAG AA contrast fixed for red text (`#f2555e`, 5.37:1), red buttons (`#c9202b`, 5.64:1), placeholders (`#858899`, 5.45:1), and disabled button text (`#c2c4cf`, 6.20:1); roving `tabIndex` + arrow keys on input-type radiogroup; `Home`/`End` keys + unclipped focus outlines on result tabs; `aria-live="polite"` announcements for timeline updates, run completion, and copy actions; `aria-invalid` on inputs; table caption & `scope="col"`; `prefers-reduced-motion` honoured in JS `scrollIntoView`; `touch-action: manipulation` and `overflow-x: clip` for mobile.
+  - Stretch #17 (shared rate-limit store) skipped by owner decision.
+- **Phase 4 (Submit and keep alive):** `npm run verify` and `hackathon-guard` audit run; production URL verified live. Remaining owner actions: merge `docs/detailed-readme` to `main`, check on a phone / Firefox / Safari and in a private window, submit (#19), and monitor LiteLLM spend through judging (#20).
 
 ## Facts worth knowing
 
@@ -115,8 +115,7 @@ In CASE 03 the fix round used 2,003 output tokens for an 85-line file, about the
 ## Open risks
 
 1. **Budget drain.** Rate limits live in each server instance's memory, so they slow abuse down and do not enforce a daily cap. See issue #17.
-2. **No replay fallback yet.** See issue #13.
-3. **Cancellation on Vercel is untested.** `vercel.json` sets `supportsCancellation` for the run route as Vercel's docs describe, but nobody has confirmed on the live site that pressing Stop ends the model calls.
+2. **Cancellation on Vercel is untested.** `vercel.json` sets `supportsCancellation` for the run route as Vercel's docs describe, but nobody has confirmed on the live site that pressing Stop ends the model calls.
 4. **The GitHub sample depends on GitHub and on one public issue** (`microsoft/playwright` issue 30976). It worked live on 29 Nov with `GITHUB_TOKEN` set. If that token expires or the issue is removed, the sample fails; the three made-up samples do not depend on anything outside the gateway.
 5. **Loops now fire in most runs, and cost.** The last three real runs all had a genuine Skeptic revision and the last two also a Validator fix round, each time for a real fault. A looping run costs about $0.20 to $0.26 and takes 70 to 90 s. Decided: leave it, stage nothing (see "Decisions"). If the budget gets tight, a missing tag could get a small targeted fix and not a full rewrite.
 6. **Many placeholder steps on a vague story.** On CASE 01, 8 of 9 scenarios held a `<TBD: ...>` step and three had nothing else in their Then steps. The Test Designer prompt was narrowed for this, and CASE 02 confirmed it: eight of ten scenarios mixed concrete checks with one placeholder. But all ten still carried a placeholder, because one step was repeated; a further rule against that is unconfirmed. Watch both ways: too many placeholders, or the suite going back to asserting undecided things.
@@ -133,14 +132,21 @@ In CASE 03 the fix round used 2,003 output tokens for an 85-line file, about the
 
 In order. Each has a GitHub issue under its milestone.
 
-1. Submit (#18, #19, #20): final `hackathon-guard` run, open the production URL in a private window, then the owner submits the repository URL, the production URL and the summary.
-2. Compare the on-screen cost estimate with real LiteLLM spend and set `PRICE_MAIN` / `PRICE_FAST` if needed (#10).
-3. Confirm on the live site that Stop cancels a run. Tell the owner how it will be checked before doing it.
-4. Record replays with `npm run record` and commit `public/replays/` (#13). Ask first: it costs about four runs.
-5. Phase 3: accessibility pass, browsers and a phone, README with live screenshots (#14, #15, #16).
-6. Phase 4: run the `hackathon-guard` agent, then submit (#18, #19, #20).
+1. Merge `docs/detailed-readme` into `main` so Vercel deploys the accessibility fixes and `public/replays/*.json`, then test `DEMO_MODE=replay` on a preview deployment if desired (#13, #18).
+2. Quick device/browser spot-check on a real phone and in Firefox/Safari, plus opening `https://spec-interrogator.vercel.app` in a private window (#15, #18).
+3. Submit the entry (#19): repo URL, production URL, and the <=600-character summary using the SSI email.
+4. Keep alive through judging (#20): check LiteLLM spend daily and switch to `DEMO_MODE=replay` on Vercel if the budget runs low.
+5. Optional follow-ups: compare on-screen cost estimates with real LiteLLM spend (#10) and confirm live Stop cancellation on Vercel.
 
 ## Session log
+
+### Tue 1 Dec 2026 (Cursor on the owner's machine, morning)
+
+- Created branch `docs/detailed-readme` from `main`, rewrote `README.md` with full codebase-grounded documentation, audited with `hackathon-guard`, and pushed commit `4142db2`.
+- Completed Phase 3 & 4 items on `docs/detailed-readme` with owner confirmation:
+  - **#14 Accessibility & mobile polish:** Fixed WCAG AA contrast on red text (`#f2555e`), red buttons (`#c9202b`), input placeholders (`#858899`), and disabled buttons (`#c2c4cf`); added roving `tabIndex` + arrow keys to the input-type radiogroup, `Home`/`End` + unclipped focus outlines to result tabs, `aria-live="polite"` status updates on timeline/workbench/copy, `aria-invalid` on form inputs, `caption`/`scope="col"` on the edge-cases table, `prefers-reduced-motion` check in JS `scrollIntoView`, `touch-action: manipulation`, and `overflow-x: clip`.
+  - **#13 Recorded replays:** Ran `npm run record` (owner approved) for all 4 samples (`wallet-topup`: 9 calls / 28,888 tok / ~$0.177; `clinic-booking`: 8 calls / 23,287 tok / ~$0.127; `password-reset`: 8 calls / 24,358 tok / ~$0.155; `github-issue`: 10 calls / 33,450 tok / ~$0.187; total ~$0.65). All 4 finished `partial: false` with `validation.ok: true` and 4 exports each. Added `tests/replays.test.ts` (160 tests total) and verified `DEMO_MODE=replay` locally against the production build.
+  - **#18 Pre-submission audit:** Verified `npm run verify`, `hackathon-guard`, and live production health (`https://spec-interrogator.vercel.app` HTTP 200, `/api/status` `live`). Skipped stretch #17 per owner.
 
 ### Sun 29 Nov 2026 (Claude Code on the owner's machine, evening)
 

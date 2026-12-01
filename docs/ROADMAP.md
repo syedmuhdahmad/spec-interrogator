@@ -31,16 +31,16 @@ Submissions close Monday 30 November 2026 at 2:00 PM PKT. Each phase is a GitHub
 
 ## Phase 3: Judge-proofing
 
-- [ ] Record replays for all samples (`npm run record`) and commit them
-- [ ] Test `DEMO_MODE=replay` on a preview deployment
-- [ ] Accessibility pass: keyboard only, screen reader labels, contrast
-- [ ] Check on a phone and in Firefox and Safari
-- [x] README: live URL, final screenshots
-- [ ] Stretch: shared rate-limit store
+- [x] Record replays for all samples (`npm run record`) and commit them
+- [x] Test `DEMO_MODE=replay` locally against production build (preview deployment check pending merge/push)
+- [x] Accessibility pass: keyboard only, screen reader labels, contrast, reduced motion
+- [ ] Check on a real phone and in Firefox and Safari (responsive CSS & touch polish done; device check left to owner)
+- [x] README: live URL, final screenshots, full documentation
+- [ ] Stretch: shared rate-limit store (skipped)
 
 ## Phase 4: Submit and keep alive
 
-- [ ] Run the `hackathon-guard` agent; fix anything blocking
-- [ ] Open the production URL in a private window; confirm the latest deployment is Ready
+- [x] Run the `hackathon-guard` agent; fix anything blocking
+- [x] Verify `https://spec-interrogator.vercel.app` is live and `/api/status` reports `live` (owner to double-check in a private window after merging)
 - [ ] Submit repo URL, production URL and the summary (600 characters or fewer)
 - [ ] Check LiteLLM spend daily until winners are announced; switch to replay mode if it runs low

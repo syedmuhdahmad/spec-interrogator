@@ -20,21 +20,26 @@ function Waiting({ what }: { what: string }) {
 function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <button
-      type="button"
-      className="btn btn-ghost btn-sm"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1600);
-        } catch {
-          setCopied(false);
-        }
-      }}
-    >
-      {copied ? "Copied" : label}
-    </button>
+    <span className="inline-flex items-center">
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1600);
+          } catch {
+            setCopied(false);
+          }
+        }}
+      >
+        {copied ? "Copied" : label}
+      </button>
+      <span role="status" aria-live="polite" className="sr-only">
+        {copied ? "Copied to clipboard." : ""}
+      </span>
+    </span>
   );
 }
 
@@ -49,10 +54,10 @@ function download(file: ExportFile) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function CodeBlock({ text, numbered = false }: { text: string; numbered?: boolean }) {
+function CodeBlock({ text, numbered = false, label }: { text: string; numbered?: boolean; label: string }) {
   const lines = text.replace(/\n$/, "").split("\n");
   return (
-    <pre className="code scroll-thin max-h-[34rem] overflow-auto bg-bg p-4" tabIndex={0}>
+    <pre className="code scroll-thin max-h-[34rem] overflow-auto bg-bg p-4" tabIndex={0} role="region" aria-label={label}>
       {numbered
         ? lines.map((line, index) => (
             <div key={index} className="flex">
@@ -102,10 +107,15 @@ export function Results({ artifacts, events }: { artifacts: Partial<Artifacts>; 
   ];
 
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-    event.preventDefault();
     const index = tabs.findIndex((item) => item.id === tab);
-    const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index + tabs.length - 1) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const next = tabs[nextIndex];
     setTab(next.id);
     document.getElementById(`${baseId}-tab-${next.id}`)?.focus();
   };
@@ -225,13 +235,14 @@ function CriteriaTab({ artifacts }: { artifacts: Partial<Artifacts> }) {
         ) : (
           <div className="scroll-thin overflow-x-auto">
             <table className="w-full min-w-[36rem] text-left text-sm">
+              <caption className="sr-only">Edge cases</caption>
               <thead className="lbl text-muted">
                 <tr>
-                  <th className="py-2 pr-3 font-normal">ID</th>
-                  <th className="py-2 pr-3 font-normal">Risk</th>
-                  <th className="py-2 pr-3 font-normal">Case</th>
-                  <th className="py-2 pr-3 font-normal">Expected</th>
-                  <th className="py-2 font-normal">For</th>
+                  <th scope="col" className="py-2 pr-3 font-normal">ID</th>
+                  <th scope="col" className="py-2 pr-3 font-normal">Risk</th>
+                  <th scope="col" className="py-2 pr-3 font-normal">Case</th>
+                  <th scope="col" className="py-2 pr-3 font-normal">Expected</th>
+                  <th scope="col" className="py-2 font-normal">For</th>
                 </tr>
               </thead>
               <tbody>
@@ -300,7 +311,7 @@ function FeatureTab({ artifacts }: { artifacts: Partial<Artifacts> }) {
           ))}
         </ul>
       ) : null}
-      <CodeBlock text={feature} numbered />
+      <CodeBlock text={feature} numbered label="Gherkin feature file" />
     </div>
   );
 }
@@ -407,7 +418,7 @@ function ExportsTab({
           </li>
         ))}
       </ul>
-      {preview ? <CodeBlock text={preview.content} /> : null}
+      {preview ? <CodeBlock text={preview.content} label={`Preview of ${preview.name}`} /> : null}
     </div>
   );
 }
@@ -437,5 +448,5 @@ function LogTab({ events }: { events: RunEvent[] }) {
         return `${time}  ${event.type}`;
     }
   });
-  return <CodeBlock text={lines.join("\n")} />;
+  return <CodeBlock text={lines.join("\n")} label="Raw event log" />;
 }
